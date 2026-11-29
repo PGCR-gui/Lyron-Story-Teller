@@ -9,15 +9,19 @@ plugins {
     kotlin("plugin.serialization") version "2.3.21"
 }
 
-// Push (Firebase): só entra no build quando existe app/google-services.json (veja push_setup/PASSO_A_PASSO.md).
-// Sem o arquivo o app compila sem baixar nada do Firebase (útil no Code On The Go, que usa Maven offline).
-val hasFirebase = rootProject.file("app/google-services.json").exists()
+// Push (Firebase): só entra no build quando existe google-services.json no módulo app
+// (ou em app/ na raiz do projeto). Sem o arquivo o app compila sem baixar nada do Firebase
+// (útil no Code On The Go, que usa Maven offline).
+val hasFirebase = file("google-services.json").exists() ||
+    rootProject.file("app/google-services.json").exists() ||
+    rootProject.file("google-services.json").exists()
+println(">>> Lyron: Firebase push " + if (hasFirebase) "HABILITADO (google-services.json encontrado)" else "DESABILITADO (sem google-services.json)")
 if (hasFirebase) {
     apply(plugin = "com.google.gms.google-services")
 }
 
 // Os 2 arquivos que dependem do Firebase (PushService e FcmBridge) têm duas versões em app/push_variants/.
-// Antes de compilar, copia a certa para src/main: "firebase" se existir app/google-services.json, senão "nofirebase".
+// Antes de compilar, copia a certa para src/main: "firebase" se existir google-services.json, senão "nofirebase".
 run {
     val variant = if (hasFirebase) "firebase" else "nofirebase"
     val target = file("src/main/java/gui/pgcr/storyteller")
@@ -26,7 +30,12 @@ run {
         val destination = File(target, "$name.kt")
         if (template.exists()) {
             val wanted = template.readText()
-            if (!destination.exists() || destination.readText() != wanted) destination.writeText(wanted)
+            if (!destination.exists() || destination.readText() != wanted) {
+                destination.writeText(wanted)
+                println(">>> Lyron: copiado $name.kt da variante $variant")
+            }
+        } else {
+            println(">>> Lyron: AVISO - template push_variants/$variant/$name.kt.txt não encontrado")
         }
     }
 }
@@ -73,8 +82,8 @@ android {
         applicationId = "gui.pgcr.storyteller"  
         minSdk = 26  
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.10"
+        versionCode = 15
+        versionName = "0.15"
         
         vectorDrawables { 
             useSupportLibrary = true

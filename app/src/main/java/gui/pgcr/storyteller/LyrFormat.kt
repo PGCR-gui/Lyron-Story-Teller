@@ -243,6 +243,7 @@ internal fun exportStoryToLyr(
         .put("tags", tagsJson)
         .put("classifications", classificationsJson)
         .put("contentWarnings", story.contentWarnings)
+        .put("curiosities", story.curiosities)
         .put("status", story.status)
         .put("editable", editable)
         .put("coverAsset", story.coverImageUri?.let { addImage(it, "media/cover.bin") } ?: JSONObject.NULL)
@@ -273,7 +274,8 @@ internal fun exportStoryToLyr(
         chaptersJson.put(JSONObject().put("title", chapter.title).put("body", chapter.body)
             .put("spans", spans).put("paragraphs", paragraphs).put("id", exportedChapterIds[chapterIndex])
             .put("choices", choices).put("isEnding", chapter.isEnding)
-            .put("endingMessage", chapter.endingMessage).put("images", images).put("isDraft", chapter.isDraft))
+            .put("endingMessage", chapter.endingMessage).put("images", images).put("isDraft", chapter.isDraft)
+            .put("curiosities", chapter.curiosities))
     }
     storyJson.put("chapters", chaptersJson)
     val storyJsonBytes = storyJson.toString().toByteArray(Charsets.UTF_8)
@@ -490,7 +492,8 @@ internal fun importStoryFromLyr(context: Context, uri: Uri, password: String? = 
                     isEnding = chapter.optBoolean("isEnding"),
                     endingMessage = chapter.optString("endingMessage", "Você chegou a um desfecho desta história."),
                     images = images,
-                    isDraft = chapter.optBoolean("isDraft", false)
+                    isDraft = chapter.optBoolean("isDraft", false),
+                    curiosities = chapter.optString("curiosities")
                 ))
             }
         }
@@ -538,6 +541,7 @@ internal fun importStoryFromLyr(context: Context, uri: Uri, password: String? = 
             contentWarnings = data.optString("contentWarnings").ifBlank { defaultContentWarningFor(ratingValue) },
             status = status,
             editable = editable,
+            curiosities = data.optString("curiosities"),
             id = UUID.randomUUID().toString()
         )
     } catch (error: Throwable) {

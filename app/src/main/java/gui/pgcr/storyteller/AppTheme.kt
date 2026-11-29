@@ -199,8 +199,11 @@ private fun customTheme(primary: Long, secondary: Long, tertiary: Long, forceDar
     val card = if (dark) lerp(bg, Color.White, 0.07f) else lerp(bg, Color.White, 0.7f)
     val accent = Color(primary.toInt()).copy(alpha = 1f)
     val tertiaryColor = Color(tertiary.toInt()).copy(alpha = 1f)
+    // Temas prontos também ganham contraste mínimo: antes, cores de brilho parecido (ex.: vermelho sobre
+    // verde-acinzentado no tema Musgo) "vibravam" e o texto parecia escorrer. Agora o destaque é clareado/escurecido
+    // até ficar legível sobre o cartão.
     return if (forceDark == null) {
-        buildAppTheme(bg, card, accent, tertiaryColor)
+        buildAppTheme(bg, card, ensureContrast(accent, card, 3.4f), ensureContrast(tertiaryColor, card, 4.5f))
     } else {
         buildAppTheme(bg, card, ensureContrast(accent, card, 3f), ensureContrast(tertiaryColor, card, 4.5f))
     }

@@ -148,7 +148,7 @@ internal fun OnlineExploreScreen(
                 Text("Explorar", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Text("Explorar no Story Teller", color = PrimaryText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Histórias públicas hospedadas no Supabase. Toque numa história para ver os detalhes. Arraste a tela para baixo para atualizar.",
+                    "Toque numa história para ver os detalhes. Arraste a tela para baixo para atualizar.",
                     color = SecondaryText,
                     fontSize = 14.sp
                 )
@@ -536,7 +536,8 @@ internal fun RemoteStoryDetailsScreen(
     onAuthorClick: () -> Unit,
     onClose: () -> Unit,
     onToast: (String) -> Unit,
-    onMessage: (String) -> Unit
+    onMessage: (String) -> Unit,
+    onOpenComments: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -735,7 +736,12 @@ internal fun RemoteStoryDetailsScreen(
                 }
             }
         }
-        item { ContentRatingCard(rating = remote.rating, warnings = defaultContentWarningFor(remote.rating)) }
+        // Aviso de conteúdo escrito pelo autor (vem do servidor). Histórias publicadas antes dessa coluna existir
+        // não têm o texto: aí mostra o padrão da classificação até o autor publicar de novo.
+        item { ContentRatingCard(rating = remote.rating, warnings = remote.contentWarnings.ifBlank { defaultContentWarningFor(remote.rating) }) }
+        if (remote.curiosities.isNotBlank()) {
+            item { CuriositiesCard(title = "Curiosidades e informações", text = remote.curiosities) }
+        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (hasNewVersion) {
@@ -779,6 +785,11 @@ internal fun RemoteStoryDetailsScreen(
                         color = SecondaryText,
                         fontSize = 11.sp
                     )
+                }
+                if (!remote.id.isNullOrBlank()) {
+                    OutlinedButton(onClick = onOpenComments, modifier = Modifier.fillMaxWidth()) {
+                        Text("💬 Comentários da história", color = Accent)
+                    }
                 }
                 if (publishedByMe) {
                     OutlinedButton(

@@ -9,9 +9,11 @@ buildscript {
     }
     dependencies {
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.21")
-        // Push (Firebase): o plugin só entra no build se você colocou app/google-services.json
-        if (file("app/google-services.json").exists()) {
+        // Push (Firebase): o plugin só entra no build se você colocou google-services.json
+        val hasGs = file("app/google-services.json").exists() || file("google-services.json").exists()
+        if (hasGs) {
             classpath("com.google.gms:google-services:4.4.3")
+            println(">>> Lyron (root): google-services plugin no classpath")
         }
     }
 }

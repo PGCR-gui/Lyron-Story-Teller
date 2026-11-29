@@ -30,3 +30,17 @@
 # Supabase / Ktor (já que você usa)
 -dontwarn io.ktor.**
 -dontwarn kotlinx.serialization.**
+# ========================
+# Firebase Cloud Messaging
+# ========================
+-keep class com.google.firebase.** { *; }
+-keep class com.google.android.gms.** { *; }
+-dontwarn com.google.firebase.**
+-dontwarn com.google.android.gms.**
+
+# Serviço de push do app (declarado no AndroidManifest)
+-keep class gui.pgcr.storyteller.PushService { *; }
+-keep class gui.pgcr.storyteller.FcmBridgeKt { *; }
+-keepclassmembers class gui.pgcr.storyteller.PushService {
+    public <init>();
+}

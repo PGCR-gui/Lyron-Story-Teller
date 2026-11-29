@@ -28,7 +28,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +63,27 @@ internal fun SettingsAppearanceScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CardColor),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Contorno nos textos", color = PrimaryText, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Borda fina na cor contrária à do texto, para melhorar a leitura em qualquer tema. Não afeta o leitor de histórias.",
+                        color = SecondaryText,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = settings.textOutline,
+                    onCheckedChange = { onSettingsChange(settings.copy(textOutline = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = OnAccent)
+                )
+            }
+        }
         Text("Tema do aplicativo", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text("Escolha a paleta de cores da interface principal.", color = SecondaryText, fontSize = 13.sp)
 

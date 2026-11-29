@@ -243,6 +243,13 @@ internal fun storeAuthorAvatarCached(context: Context, remotePath: String, bytes
     return Uri.fromFile(file).toString()
 }
 
+/** Se a foto desse caminho do bucket já estiver no cache, devolve a Uri local; senão null. */
+internal fun cachedAuthorAvatarUri(context: Context, remotePath: String): String? {
+    val dir = File(context.cacheDir, "author_avatars")
+    val file = File(dir, "a_${remotePath.hashCode().toUInt().toString(16)}.jpg")
+    return if (file.isFile && file.length() > 0L) Uri.fromFile(file).toString() else null
+}
+
 /** Copia a foto escolhida na galeria para o armazenamento privado (quadrada, 512 px, JPEG). */
 internal fun importPickedAvatar(context: Context, pickedUri: String): String? {
     val bytes = avatarJpegBytes(context, pickedUri) ?: return null

@@ -1,5 +1,9 @@
 package gui.pgcr.storyteller
 
+import androidx.compose.material3.Text // texto original: o leitor fica sem contorno
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+
 import android.os.Bundle
 import android.content.Context
 import android.content.Intent
@@ -178,7 +182,11 @@ internal fun ReaderScreen(
     onFinishChapter: () -> Unit,
     canGoBack: Boolean,
     showEnding: Boolean,
-    onDismissEnding: () -> Unit
+    onDismissEnding: () -> Unit,
+    /** Histórias com vínculo online permitem comentar trechos (segurar sobre o texto). */
+    commentsEnabled: Boolean = false,
+    excerptMarks: List<ExcerptMark> = emptyList(),
+    onOpenExcerptComments: (start: Int, end: Int, text: String) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val chapter = story.chapters[chapterIndex]
@@ -205,15 +213,19 @@ internal fun ReaderScreen(
     // Reserva: padding vertical da página (16*2) + ~1 linha de segurança
     val verticalPadPx = with(density) { (32.dp + (fontSize * lineHeightMult).sp.toDp() + 8.dp).toPx() }
 
-    val pages = remember(chapter.body, fontSize, readerMode, readerFontFamily, pageContainerSize, lineHeightMult, pageMarginDp) {
+    val quoteHorizontalPx = with(density) { (QUOTE_PAD_H_DP * 2).dp.toPx() }
+    val quoteVerticalPx = with(density) { (QUOTE_PAD_V_DP * 2).dp.toPx() }
+    val gutterDp = if (commentsEnabled) readerGutterDp(pageMarginDp) else 0f
+    val pages: List<ReaderPage> = remember(chapter.body, fontSize, readerMode, readerFontFamily, pageContainerSize, lineHeightMult, pageMarginDp) {
         if (readerMode != "paginated") {
-            listOf(chapter.body)
+            listOf(ReaderPage(listOf(ReaderBlock(chapter.body, 0, false))))
         } else if (pageContainerSize.width <= 0 || pageContainerSize.height <= 0) {
             paginateTextFallback(chapter.body, charsPerPage = (420 * (18f / fontSize)).toInt().coerceIn(180, 750))
+                .map { ReaderPage(listOf(ReaderBlock(it, 0, false))) }
         } else {
             val availableWidth = (pageContainerSize.width - marginPx * 2f).toInt().coerceAtLeast(120)
             val availableHeight = (pageContainerSize.height - verticalPadPx).toInt().coerceAtLeast(120)
-            paginateTextByLayout(
+            paginateReaderBlocks(
                 body = chapter.body,
                 textMeasurer = textMeasurer,
                 style = androidx.compose.ui.text.TextStyle(
@@ -222,10 +234,21 @@ internal fun ReaderScreen(
                     fontFamily = fontFamily
                 ),
                 maxWidthPx = availableWidth,
-                maxHeightPx = availableHeight
+                maxHeightPx = availableHeight,
+                quoteHorizontalPx = quoteHorizontalPx,
+                quoteVerticalPx = quoteVerticalPx
             )
         }
     }
+    // Trecho escolhido por toque longo (posição no corpo do capítulo) e o diálogo de escolha de tamanho.
+    var pickerOffset by remember(chapter.id) { mutableStateOf<Int?>(null) }
+    var pickerSize by remember(chapter.id) { mutableStateOf(ExcerptSize.SENTENCE) }
+    var showCuriosities by remember(chapter.id) { mutableStateOf(false) }
+    val hitMap = remember(chapter.id, readerMode) { PageHitMap() }
+    var overlayRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var overlayWidth by remember { mutableStateOf(0f) }
+    val onLongPressText: ((Int) -> Unit)? = if (commentsEnabled) { offset -> pickerOffset = offset } else null
+    val onMarkClick: (ExcerptMark) -> Unit = { m -> onOpenExcerptComments(m.start, m.end, m.text) }
 
     var pageIndex by remember(story.id, readerMode) {
         mutableStateOf(initialPageIndex.coerceAtLeast(0))
@@ -338,13 +361,13 @@ internal fun ReaderScreen(
                 // Voltar: é o movimento inverso, como num livro de verdade: a página anterior
                 // volta da borda esquerda, desenrolando sobre a página atual (progresso invertido).
                 val curlP = if (reverse) 1f - progress else progress
-                val currentText = pages.getOrElse(pageIndex) { "" }
-                val underText = if (reverse) currentText else pages.getOrElse(pageIndex + 1) { "" }
-                val overText = if (reverse) pages.getOrElse(pageIndex - 1) { "" } else currentText
+                val currentText = pages.getOrElse(pageIndex) { EMPTY_READER_PAGE }
+                val underText = if (reverse) currentText else pages.getOrElse(pageIndex + 1) { EMPTY_READER_PAGE }
+                val overText = if (reverse) pages.getOrElse(pageIndex - 1) { EMPTY_READER_PAGE } else currentText
 
                 if (progress > 0.001f) {
                     BookSheetCard(
-                        text = underText,
+                        page = underText,
                         fontSize = fontSize,
                         lineHeightMult = lineHeightMult,
                         pageMarginDp = pageMarginDp,
@@ -357,7 +380,10 @@ internal fun ReaderScreen(
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (progress <= 0.001f) {
                         BookSheetCard(
-                            text = currentText,
+                            page = currentText,
+                            marks = excerptMarks,
+                            showGutter = commentsEnabled,
+                            hit = hitMap,
                             fontSize = fontSize,
                             lineHeightMult = lineHeightMult,
                             pageMarginDp = pageMarginDp,
@@ -375,7 +401,7 @@ internal fun ReaderScreen(
                                 }
                         ) {
                             BookSheetCard(
-                                text = overText,
+                                page = overText,
                                 fontSize = fontSize,
                                 lineHeightMult = lineHeightMult,
                                 pageMarginDp = pageMarginDp,
@@ -389,7 +415,7 @@ internal fun ReaderScreen(
                             touchYRatio = curlTouchYRatio,
                             pageColor = theme.surface,
                             textColor = theme.text,
-                            previewText = overText,
+                            previewText = overText.plain,
                             fontSize = fontSize,
                             lineHeightMult = lineHeightMult,
                             fontFamily = fontFamily,
@@ -402,10 +428,23 @@ internal fun ReaderScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(pageIndex, pages.size, chapterIndex) {
-                            detectTapGestures { offset ->
+                        .onGloballyPositioned { c ->
+                            overlayRoot = c.positionInRoot()
+                            overlayWidth = c.size.width.toFloat()
+                        }
+                        .pointerInput(pageIndex, pages.size, chapterIndex, commentsEnabled, excerptMarks) {
+                            detectTapGestures(onLongPress = { offset ->
+                                if (commentsEnabled) {
+                                    hitMap.bodyOffsetAt(overlayRoot.x + offset.x, overlayRoot.y + offset.y, 48.dp.toPx())
+                                        ?.let { pickerOffset = it }
+                                }
+                            }) { offset ->
                                 val w = size.width.coerceAtLeast(1).toFloat()
                                 val yRatio = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.15f, 0.85f)
+                                // Toque no símbolo de comentários (borda direita) abre o trecho em vez de virar a página.
+                                val mark = if (commentsEnabled && offset.x >= w - (pageMarginDp + 18f).dp.toPx())
+                                    hitMap.markAt(overlayRoot.y + offset.y, excerptMarks, 28.dp.toPx()) else null
+                                if (mark != null) { onMarkClick(mark); return@detectTapGestures }
                                 when {
                                     offset.x <= w * 0.25f -> animatePageTurn(false, yRatio)
                                     offset.x >= w * 0.75f -> animatePageTurn(true, yRatio)
@@ -495,15 +534,20 @@ internal fun ReaderScreen(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(scrollState)
-                    .padding(horizontal = pageMarginDp.dp, vertical = 8.dp),
+                    .padding(start = pageMarginDp.dp, end = (pageMarginDp - gutterDp).coerceAtLeast(0f).dp, top = 8.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = chapter.toAnnotatedString(),
-                    color = theme.text,
-                    fontSize = fontSize.sp,
-                    lineHeight = (fontSize * lineHeightMult).sp,
-                    fontFamily = fontFamily
+                ReaderContinuousBlocks(
+                    chapter = chapter,
+                    marks = excerptMarks,
+                    theme = theme,
+                    fontSize = fontSize,
+                    lineHeightMult = lineHeightMult,
+                    fontFamily = fontFamily,
+                    pageMarginDp = pageMarginDp,
+                    showGutter = commentsEnabled,
+                    onLongPressOffset = onLongPressText,
+                    onMarkClick = onMarkClick
                 )
                 chapter.images.sortedBy { it.position }.forEach { image ->
                     Card(
@@ -522,6 +566,12 @@ internal fun ReaderScreen(
             }
         }
 
+        if (chapter.curiosities.isNotBlank()) {
+            TextButton(
+                onClick = { showCuriosities = true },
+                modifier = Modifier.padding(horizontal = 8.dp)
+            ) { Text("✦ Curiosidades do capítulo", color = theme.accent, fontSize = 13.sp, fontFamily = fontFamily) }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -589,6 +639,44 @@ internal fun ReaderScreen(
                 }
             }
         }
+    }
+
+    if (showCuriosities) {
+        AlertDialog(
+            onDismissRequest = { showCuriosities = false },
+            title = { Text("Curiosidades do capítulo") },
+            text = { Text(chapter.curiosities, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { showCuriosities = false }) { Text("Fechar", color = Accent) } },
+            containerColor = CardColor, titleContentColor = PrimaryText, textContentColor = SecondaryText
+        )
+    }
+
+    pickerOffset?.let { offset ->
+        val (rs0, re0) = excerptRange(chapter.body, offset, pickerSize)
+        val preview = chapter.body.substring(rs0.coerceIn(0, chapter.body.length), re0.coerceIn(0, chapter.body.length))
+        AlertDialog(
+            onDismissRequest = { pickerOffset = null },
+            title = { Text("Comentar trecho") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ExcerptSize.values().forEach { size ->
+                            FilterChip(selected = pickerSize == size, onClick = { pickerSize = size }, label = { Text(size.label, fontSize = 12.sp) })
+                        }
+                    }
+                    Text("“$preview”", color = PrimaryText, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        modifier = Modifier.verticalScroll(rememberScrollState()).heightIn(max = 180.dp))
+                }
+            },
+            dismissButton = { TextButton(onClick = { pickerOffset = null }) { Text("Cancelar") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerOffset = null
+                    if (preview.isNotBlank()) onOpenExcerptComments(rs0, re0, preview)
+                }) { Text("Ver / comentar", color = Accent) }
+            },
+            containerColor = CardColor, titleContentColor = PrimaryText, textContentColor = SecondaryText
+        )
     }
 
     if (showReaderMenu) {

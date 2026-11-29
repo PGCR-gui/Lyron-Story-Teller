@@ -7,6 +7,8 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,6 +50,17 @@ internal enum class UpdateChannel(val label: String) {
 }
 
 private const val UPDATER_PREFS = "updater_prefs"
+
+/** Versão que a pessoa pediu para ignorar no aviso automático (tag da release). */
+internal fun loadIgnoredUpdateTag(context: Context): String? =
+    context.getSharedPreferences(UPDATER_PREFS, Context.MODE_PRIVATE).getString("ignored_tag", null)
+
+internal fun saveIgnoredUpdateTag(context: Context, tag: String) {
+    context.getSharedPreferences(UPDATER_PREFS, Context.MODE_PRIVATE).edit().putString("ignored_tag", tag).apply()
+}
+
+/** A checagem automática roda uma vez por abertura do app. */
+private var startupUpdateChecked = false
 
 internal fun loadUpdateChannel(context: Context): UpdateChannel {
     val raw = context.getSharedPreferences(UPDATER_PREFS, Context.MODE_PRIVATE).getString("channel", null)
@@ -433,4 +446,113 @@ private fun ReleaseInfo(release: AppRelease) {
             )
         }
     }
+}
+
+
+/**
+ * Checagem silenciosa ao abrir o app: consulta as releases do GitHub em segundo plano e só mostra um aviso
+ * quando existe versão mais nova (no canal escolhido). Sem internet, sem novidade ou com erro: não aparece nada.
+ * O aviso mostra as notas da release (o texto escrito no GitHub) e oferece baixar e instalar.
+ */
+@Composable
+internal fun StartupUpdateCheck() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var release by remember { mutableStateOf<AppRelease?>(null) }
+    var percent by remember { mutableStateOf<Int?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf<String?>(null) }
+    var readyApk by remember { mutableStateOf<File?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (startupUpdateChecked) return@LaunchedEffect
+        startupUpdateChecked = true
+        kotlinx.coroutines.delay(2500) // deixa o app terminar de abrir primeiro
+        val found = try {
+            withContext(Dispatchers.IO) { pickRelease(fetchReleases(), loadUpdateChannel(context)) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (found != null && isNewerThanInstalled(context, found) && found.tag != loadIgnoredUpdateTag(context)) release = found
+    }
+
+    val r = release ?: return
+    AlertDialog(
+        onDismissRequest = { if (!downloading) release = null },
+        title = { Text("Atualização disponível") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    buildString {
+                        append("Versão ${r.tag}")
+                        if (r.prerelease) append(" (pré-lançamento)")
+                        val size = formatSize(r.apkSize)
+                        if (size.isNotEmpty()) append(" · $size")
+                    },
+                    color = PrimaryText, fontWeight = FontWeight.SemiBold
+                )
+                Text("Instalada: ${installedVersionName(context)}", color = SecondaryText, fontSize = 12.sp)
+                Text("O que mudou", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    r.notes.ifBlank { "A release não tem notas." },
+                    color = SecondaryText, fontSize = 13.sp, lineHeight = 19.sp
+                )
+                if (downloading) {
+                    if (percent != null) LinearProgressIndicator(progress = { (percent ?: 0) / 100f }, modifier = Modifier.fillMaxWidth(), color = Accent)
+                    else LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent)
+                    Text("Baixando… ${percent?.let { "$it%" } ?: ""}", color = SecondaryText, fontSize = 12.sp)
+                }
+                hint?.let { Text(it, color = WarnColor, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !downloading,
+                onClick = {
+                    val apk = readyApk
+                    if (apk != null) {
+                        when (installApk(context, apk)) {
+                            InstallStart.STARTED -> { hint = null; release = null }
+                            InstallStart.NEEDS_PERMISSION -> hint = "Permita instalar apps desta fonte para o Lyron Story Teller e toque em Instalar de novo."
+                            InstallStart.FAILED -> hint = "Não foi possível abrir o instalador. Baixe o APK pela página da release."
+                        }
+                        return@TextButton
+                    }
+                    downloading = true
+                    hint = null
+                    scope.launch {
+                        try {
+                            val file = downloadReleaseApk(context, r) { p -> percent = p }
+                            readyApk = file
+                            downloading = false
+                            when (installApk(context, file)) {
+                                InstallStart.STARTED -> release = null
+                                InstallStart.NEEDS_PERMISSION -> hint = "Permita instalar apps desta fonte para o Lyron Story Teller e toque em Instalar de novo."
+                                InstallStart.FAILED -> hint = "Não foi possível abrir o instalador. Baixe o APK pela página da release."
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            downloading = false
+                            hint = e.message ?: "Falha ao baixar a atualização."
+                        }
+                    }
+                }
+            ) { Text(if (readyApk != null) "Instalar" else "Baixar e instalar", color = Accent) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(enabled = !downloading, onClick = { saveIgnoredUpdateTag(context, r.tag); release = null }) {
+                    Text("Ignorar esta versão", color = SecondaryText, fontSize = 12.sp)
+                }
+                TextButton(enabled = !downloading, onClick = { release = null }) { Text("Agora não") }
+            }
+        },
+        containerColor = CardColor, titleContentColor = PrimaryText, textContentColor = SecondaryText
+    )
 }

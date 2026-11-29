@@ -369,6 +369,15 @@ internal fun ChapterEditorScreen(
                     }
                     TextButton(onClick = onAddChoice) { Text("+ Adicionar escolha", color = Accent) }
                 }
+                HorizontalDivider(color = SecondaryText.copy(alpha = 0.2f))
+                Text("Curiosidades do capítulo", color = PrimaryText, fontWeight = FontWeight.SemiBold)
+                EditorField(
+                    label = "Curiosidades e informações",
+                    value = chapter.curiosities,
+                    onValueChange = { change(chapter.copy(curiosities = it)) },
+                    placeholder = "Opcional. Aparece para o leitor ao fim do capítulo.",
+                    minLines = 3
+                )
                 Text(
                     "$words palavras · ${chapter.body.length} caracteres",
                     color = SecondaryText, fontSize = 11.sp, modifier = Modifier.align(Alignment.End)

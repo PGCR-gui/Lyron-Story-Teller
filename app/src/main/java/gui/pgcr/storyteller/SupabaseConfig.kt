@@ -61,6 +61,10 @@ data class RemoteStory(
     @SerialName("cover_path") val coverPath: String? = null,
     @SerialName("chapter_count") val chapterCount: Int = 1,
     @SerialName("word_count") val wordCount: Int = 0,
+    /** Aviso de conteúdo real escrito pelo autor (coluna content_warnings). Vazio = história publicada antes desta coluna existir. */
+    @SerialName("content_warnings") val contentWarnings: String = "",
+    /** Curiosidades e outras informações da história (coluna curiosities). */
+    val curiosities: String = "",
     @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null
 )
@@ -295,6 +299,23 @@ suspend fun fetchProfileById(id: String): RemoteProfile? {
         .select { filter { eq("id", id) } }
         .decodeList<RemoteProfile>()
         .firstOrNull()
+}
+
+/** Perfis públicos de vários usuários (para avatares nos comentários). */
+suspend fun fetchProfilesByIds(ids: Collection<String>): Map<String, RemoteProfile> {
+    val unique = ids.filter { it.isNotBlank() }.distinct()
+    if (unique.isEmpty()) return emptyMap()
+    // Consulta em lotes para não estourar URL/limites do PostgREST.
+    val out = LinkedHashMap<String, RemoteProfile>()
+    for (chunk in unique.chunked(40)) {
+        val rows = runCatching {
+            supabase.from("profiles")
+                .select { filter { isIn("id", chunk) } }
+                .decodeList<RemoteProfile>()
+        }.getOrDefault(emptyList())
+        rows.forEach { out[it.id] = it }
+    }
+    return out
 }
 
 suspend fun fetchStoriesByOwner(ownerId: String, limit: Int = 40): List<RemoteStory> {

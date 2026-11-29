@@ -1,5 +1,3 @@
-// MODELO "firebase": o build copia este arquivo para src/main/java/.../FcmBridge.kt
-// conforme exista (ou não) app/google-services.json. Edite AQUI, não a cópia.
 package gui.pgcr.storyteller
 
 import android.content.Context
@@ -10,7 +8,12 @@ import kotlin.coroutines.resume
 
 /** Versão COM Firebase (usada quando existe app/google-services.json). */
 internal suspend fun awaitFcmToken(context: Context): String? {
-    if (FirebaseApp.getApps(context).isEmpty()) return null
+    // Garante que o Firebase foi inicializado (google-services + ContentProvider).
+    // Em alguns builds/dispositivos getApps() pode vir vazio até forçar initializeApp.
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        runCatching { FirebaseApp.initializeApp(context) }
+        if (FirebaseApp.getApps(context).isEmpty()) return null
+    }
     return suspendCancellableCoroutine { cont ->
         runCatching {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->

@@ -248,3 +248,33 @@ internal fun EditorField(
         singleLine = minLines == 1
     )
 }
+
+
+/** Cartão de curiosidades/informações escritas pelo autor (história ou capítulo). Texto longo vira "ler mais". */
+@Composable
+internal fun CuriositiesCard(title: String, text: String, modifier: Modifier = Modifier) {
+    var expanded by remember(text) { mutableStateOf(false) }
+    val long = text.length > 240 || text.count { it == '\n' } >= 4
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardColor),
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("✦ $title", color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text,
+                color = SecondaryText,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
+                maxLines = if (expanded || !long) Int.MAX_VALUE else 4,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (long) {
+                TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                    Text(if (expanded) "Mostrar menos" else "Ler mais", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}

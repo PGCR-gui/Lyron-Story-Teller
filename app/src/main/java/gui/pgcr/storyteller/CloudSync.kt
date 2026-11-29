@@ -177,15 +177,34 @@ private suspend fun registerPushTokenNow(context: Context) {
     if (currentUserId() == null) return
     val token = awaitFcmToken(context) ?: return
     val settings = loadAppSettings(context)
-    supabase.postgrest.rpc(
-        function = "register_device_token",
-        parameters = buildJsonObject {
-            put("p_token", token)
-            put("p_notify_favorites", settings.notifyFavorites)
-            put("p_notify_authors", settings.notifyFollowedAuthors)
-        }
-    )
-    prefs(context).edit().putString(KEY_FCM_TOKEN, token).putBoolean(KEY_PUSH_ACTIVE, true).apply()
+
+    // Tenta a assinatura nova (com preferências de comentários). Se a função no Supabase
+    // ainda for a antiga (só favorites/authors), o PostgREST rejeita os parâmetros extras
+    // e o push ficava "inativo" para sempre — por isso fazemos fallback.
+    val fullParams = buildJsonObject {
+        put("p_token", token)
+        put("p_notify_favorites", settings.notifyFavorites)
+        put("p_notify_authors", settings.notifyFollowedAuthors)
+        put("p_notify_story_comments", settings.notifyCommentsOnStory)
+        put("p_notify_comment_replies", settings.notifyRepliesToComments)
+    }
+    val legacyParams = buildJsonObject {
+        put("p_token", token)
+        put("p_notify_favorites", settings.notifyFavorites)
+        put("p_notify_authors", settings.notifyFollowedAuthors)
+    }
+    val ok = runCatching {
+        supabase.postgrest.rpc(function = "register_device_token", parameters = fullParams)
+        true
+    }.getOrElse {
+        runCatching {
+            supabase.postgrest.rpc(function = "register_device_token", parameters = legacyParams)
+            true
+        }.getOrDefault(false)
+    }
+    if (ok) {
+        prefs(context).edit().putString(KEY_FCM_TOKEN, token).putBoolean(KEY_PUSH_ACTIVE, true).apply()
+    }
 }
 
 /** Chamado pelo FirebaseMessagingService quando o Firebase troca o token. */

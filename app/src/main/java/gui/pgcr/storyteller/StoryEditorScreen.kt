@@ -147,6 +147,7 @@ internal fun StoryEditorScreen(
                 ?: defaultContentWarningFor(initialStory?.rating ?: "Livre")
         )
     }
+    var curiosities by remember(initialStory) { mutableStateOf(initialStory?.curiosities.orEmpty()) }
     var status by remember(initialStory) {
         mutableStateOf(initialStory?.status ?: STATUS_IN_PROGRESS)
     }
@@ -194,6 +195,7 @@ internal fun StoryEditorScreen(
         tags = tags,
         classifications = classifications,
         contentWarnings = contentWarnings.trim(),
+        curiosities = curiosities.trim(),
         status = status,
         editable = true,
         id = draftStoryId
@@ -367,6 +369,20 @@ internal fun StoryEditorScreen(
             ) {
                 Text("Restaurar texto padrão", color = Accent, fontSize = 12.sp)
             }
+            Text("Curiosidades e outras informações", color = PrimaryText, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Opcional. Aparece na página da história (bastidores, inspirações, avisos extras…).",
+                color = SecondaryText,
+                fontSize = 12.sp
+            )
+            OutlinedTextField(
+                value = curiosities,
+                onValueChange = { curiosities = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                maxLines = 8,
+                label = { Text("Curiosidades da história") }
+            )
             Text("Status da história", color = PrimaryText, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 STORY_STATUSES.forEach { option ->

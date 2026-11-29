@@ -162,7 +162,9 @@ internal data class Chapter(
     val isEnding: Boolean = false,
     val endingMessage: String = "Você chegou a um desfecho desta história.",
     val images: List<ChapterImage> = emptyList(),
-    val isDraft: Boolean = false
+    val isDraft: Boolean = false,
+    /** Curiosidades e outras informações do capítulo (opcional, escritas pelo autor). */
+    val curiosities: String = ""
 )
 
 internal data class Story(
@@ -186,6 +188,8 @@ internal data class Story(
     val remoteUpdatedAt: String? = null,
     /** Dono da publicação online (id do usuário no Supabase), quando a história veio do catálogo. */
     val remoteOwnerId: String? = null,
+    /** Curiosidades e outras informações da história (opcional, escritas pelo autor). */
+    val curiosities: String = "",
     val id: String = UUID.randomUUID().toString()
 ) {
     val genre: String
@@ -291,7 +295,13 @@ internal data class AppSettings(
     /** Avisar quando uma história favoritada (baixada) recebe capítulos novos. */
     val notifyFavorites: Boolean = true,
     /** Avisar quando um autor seguido publica uma história ou capítulo novo. */
-    val notifyFollowedAuthors: Boolean = true
+    val notifyFollowedAuthors: Boolean = true,
+    /** Avisar quando alguém comenta em uma história sua. */
+    val notifyCommentsOnStory: Boolean = true,
+    /** Avisar quando alguém responde a um comentário seu. */
+    val notifyRepliesToComments: Boolean = true,
+    /** Contorno fino (cor contrária à do texto) nos textos do app. Não vale para o leitor. */
+    val textOutline: Boolean = true
 )
 
 internal val STORY_GENRES = listOf(
@@ -327,7 +337,7 @@ internal val sampleStories = emptyList<Story>()
 
 internal enum class AppScreen {
     HOME, EXPLORE, LIBRARY, PROFILE, SETTINGS,
-    SETTINGS_PROFILE, SETTINGS_APPEARANCE, SETTINGS_READER, SETTINGS_NOTIFICATIONS, SETTINGS_CONTENT, SETTINGS_ABOUT,
+    SETTINGS_PROFILE, SETTINGS_APPEARANCE, SETTINGS_READER, SETTINGS_NOTIFICATIONS, SETTINGS_CONTENT, SETTINGS_BACKUP, SETTINGS_ABOUT,
     DETAILS, REMOTE_DETAILS, STATS, READER, EDITOR, MANAGE_POSTED, AUTHOR_PROFILE, CREATE_ACCOUNT
 }
 

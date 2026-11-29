@@ -183,6 +183,14 @@ internal fun SettingsHubScreen(
         }
         item {
             SettingsCategoryCard(
+                icon = "⇪",
+                title = "Backup e restauração",
+                subtitle = "Salve configurações e histórias autorais (com senha) em um .zip",
+                onClick = { onNavigate(AppScreen.SETTINGS_BACKUP) }
+            )
+        }
+        item {
+            SettingsCategoryCard(
                 icon = "ⓘ",
                 title = "Sobre o aplicativo",
                 subtitle = "Versão atual e informações do StoryVerse",
@@ -448,6 +456,42 @@ internal fun SettingsAboutScreen() {
         ) {
             Column(
                 modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Changelog", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                ChangelogEntry(
+                    version = "0.15",
+                    items = listOf(
+                        "Seção de comentários em histórias ou trechos de capítulos, com like/dislike",
+                        "Notificações de comentários nas suas histórias (ativável nas configurações).",
+                        "Notificações de respostas aos seus comentários (ativável nas configurações).",
+                        "Correção do tema Musgo (tirei aquele vermelho com cara de AVC).",
+                        "Contorno em letras (pra melhorar o contraste).",
+                        "Correção no Layout de citações.",
+                        "Novo som de notificação.",
+                        "Adição de aba para curiosidades e notas em histórias e capítulos.",
+                        "Modificação em app e server para carregar aviso de conteúdo real ao invés de placeholder.",
+                        "Área de changelog na tela Sobre."
+                    )
+                )
+                ChangelogEntry(
+                    version = "Base - 0.10",
+                    items = listOf(
+                        "Notificações de capítulos novos em favoritas e autores seguidos.",
+                        "Editor com funções de importar e exportar textos em .txt",
+                        "Leitor com temas, fontes e modo paginado/contínuo."
+                    )
+                )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CardColor),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("Créditos", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -530,6 +574,18 @@ internal fun SettingsAboutScreen() {
     }
 }
 
+@Composable
+private fun ChangelogEntry(version: String, items: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(version, color = PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        items.forEach { item ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("•", color = Accent, fontSize = 13.sp)
+                Text(item, color = SecondaryText, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
 
 internal enum class UsernameCheck { IDLE, INVALID, CHECKING, AVAILABLE, MINE, TAKEN, UNKNOWN }
 

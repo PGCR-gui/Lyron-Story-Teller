@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
  * Ícones PNG guardados em app/src/main/assets/icons/:
  *  - icons/3d/ (favorite, default_cover, grade, lista)
  *  - icons/navigation_buttons/ (<aba>_on.png e <aba>_off.png)
+ *  - icons/comments/ (like/dislike: off, they_on, u_on)
  */
 internal object AssetIcons {
     const val FAVORITE = "icons/3d/favorite.png"
@@ -32,6 +33,22 @@ internal object AssetIcons {
     const val LIST = "icons/3d/lista.png"
 
     fun nav(tab: String, selected: Boolean) = "icons/navigation_buttons/${tab}_${if (selected) "on" else "off"}.png"
+
+    /** Like/dislike de comentário.
+     *  - off: ninguém reagiu
+     *  - they_on: outros reagiram e você não
+     *  - u_on: você reagiu
+     */
+    fun commentReaction(isLike: Boolean, myReaction: Int, count: Int): String {
+        val base = if (isLike) "like" else "dislike"
+        val expected = if (isLike) 1 else -1
+        val variant = when {
+            myReaction == expected -> "u_on"
+            count > 0 -> "they_on"
+            else -> "off"
+        }
+        return "icons/comments/${base}_${variant}.png"
+    }
 
     private val cache = HashMap<String, Bitmap>()
 

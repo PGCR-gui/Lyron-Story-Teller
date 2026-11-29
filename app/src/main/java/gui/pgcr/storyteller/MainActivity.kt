@@ -181,6 +181,7 @@ fun StoryVerseApp() {
     var appSettings by remember {
         val loaded = loadAppSettings(context)
         appThemeState.value = themeColorsFor(loaded)
+        textOutlineState.value = loaded.textOutline
         mutableStateOf(loaded)
     }
     val favoriteIds = remember {
@@ -234,6 +235,20 @@ fun StoryVerseApp() {
         remoteDetailsReturnScreen = returnTo
         currentScreen = AppScreen.REMOTE_DETAILS
     }
+    var commentsTarget by remember { mutableStateOf<CommentTarget?>(null) }
+    var commentsOwnerId by remember { mutableStateOf<String?>(null) }
+    var excerptMarks by remember { mutableStateOf<List<ExcerptMark>>(emptyList()) }
+    var marksTick by remember { mutableStateOf(0) }
+    // Trechos comentados do capítulo aberto (símbolo ao lado direito da linha no leitor).
+    LaunchedEffect(currentScreen, selectedStory.remoteId, chapterIndex, marksTick) {
+        val remoteId = selectedStory.remoteId
+        if (currentScreen != AppScreen.READER || remoteId.isNullOrBlank()) {
+            excerptMarks = emptyList()
+            return@LaunchedEffect
+        }
+        excerptMarks = runCatching { withContext(Dispatchers.IO) { fetchExcerptMarks(remoteId, chapterIndex) } }
+            .getOrDefault(emptyList())
+    }
     LaunchedEffect(Unit) {
         createNotificationChannels(context)
         scheduleNewContentChecks(context)
@@ -241,7 +256,13 @@ fun StoryVerseApp() {
     LaunchedEffect(authUserId) { saveMyUserIdForNotifications(context, authUserId) }
     // Logado: registra o aparelho para push e sincroniza favoritas/seguidos com o servidor.
     // Também roda de novo quando os interruptores de notificação mudam.
-    LaunchedEffect(authUserId, appSettings.notifyFavorites, appSettings.notifyFollowedAuthors) {
+    LaunchedEffect(
+        authUserId,
+        appSettings.notifyFavorites,
+        appSettings.notifyFollowedAuthors,
+        appSettings.notifyCommentsOnStory,
+        appSettings.notifyRepliesToComments
+    ) {
         if (authUserId != null) {
             syncPushRegistration(context)
             requestCloudSync(context)
@@ -645,6 +666,7 @@ fun StoryVerseApp() {
                 AppScreen.SETTINGS_READER,
                 AppScreen.SETTINGS_NOTIFICATIONS,
                 AppScreen.SETTINGS_CONTENT,
+                AppScreen.SETTINGS_BACKUP,
                 AppScreen.SETTINGS_ABOUT -> AppScreen.SETTINGS
                 else -> AppScreen.HOME
             }
@@ -687,6 +709,7 @@ fun StoryVerseApp() {
                                 currentScreen == AppScreen.SETTINGS_READER -> "Leitor de histórias"
                                 currentScreen == AppScreen.SETTINGS_NOTIFICATIONS -> "Notificações"
                                 currentScreen == AppScreen.SETTINGS_CONTENT -> "Conteúdo e exportação"
+                                currentScreen == AppScreen.SETTINGS_BACKUP -> "Backup e restauração"
                                 currentScreen == AppScreen.SETTINGS_ABOUT -> "Sobre o app"
                                 currentScreen == AppScreen.MANAGE_POSTED -> "Histórias postadas"
                                 currentScreen == AppScreen.CREATE_ACCOUNT -> "Criar conta"
@@ -718,6 +741,7 @@ fun StoryVerseApp() {
                                     AppScreen.SETTINGS_READER,
                                     AppScreen.SETTINGS_NOTIFICATIONS,
                                     AppScreen.SETTINGS_CONTENT,
+                AppScreen.SETTINGS_BACKUP,
                                     AppScreen.SETTINGS_ABOUT -> AppScreen.SETTINGS
                                     else -> AppScreen.HOME
                                 }
@@ -740,6 +764,17 @@ fun StoryVerseApp() {
                             fontSize = 12.sp,
                             modifier = Modifier.padding(end = 4.dp)
                         )
+                        if (!selectedStory.remoteId.isNullOrBlank()) {
+                            TextButton(onClick = {
+                                val ch = selectedStory.chapters.getOrNull(chapterIndex)
+                                commentsOwnerId = selectedStory.remoteOwnerId
+                                commentsTarget = CommentTarget(
+                                    storyId = selectedStory.remoteId.orEmpty(), storyTitle = selectedStory.title,
+                                    chapterIndex = chapterIndex,
+                                    chapterTitle = ch?.title?.takeIf { it.isNotBlank() } ?: "Capítulo ${chapterIndex + 1}"
+                                )
+                            }) { Text("💬", fontSize = 16.sp) }
+                        }
                         TextButton(onClick = { readerMenuTrigger += 1 }) {
                             Text("Aa", color = Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
@@ -945,6 +980,7 @@ fun StoryVerseApp() {
                     onSettingsChange = { updated ->
                         appSettings = updated
                         appThemeState.value = themeColorsFor(updated)
+                        textOutlineState.value = updated.textOutline
                         saveAppSettings(context, updated)
                     }
                 )
@@ -968,6 +1004,26 @@ fun StoryVerseApp() {
                     onSettingsChange = { updated ->
                         appSettings = updated
                         saveAppSettings(context, updated)
+                    }
+                )
+                AppScreen.SETTINGS_BACKUP -> SettingsBackupScreen(
+                    stories = userStories.toList(),
+                    onStoriesRestored = { restored ->
+                        restored.forEach { r ->
+                            val idx = userStories.indexOfFirst { it.id == r.id }
+                            if (idx >= 0) userStories[idx] = r else userStories.add(0, r)
+                        }
+                        saveUserStories(context, userStories)
+                    },
+                    onSettingsRestored = {
+                        val loaded = loadAppSettings(context)
+                        appSettings = loaded
+                        appThemeState.value = themeColorsFor(loaded)
+                        textOutlineState.value = loaded.textOutline
+                        fontSize = loaded.defaultReaderFontSize
+                        userProfile = loadUserProfile(context)
+                        favoriteIds.clear()
+                        favoriteIds.addAll(loadFavoriteIds(context))
                     }
                 )
                 AppScreen.SETTINGS_ABOUT -> SettingsAboutScreen()
@@ -1096,6 +1152,8 @@ fun StoryVerseApp() {
                                             isPublic = true,
                                             filePath = filePath,
                                             coverPath = coverPath,
+                                            contentWarnings = selectedStory.contentWarnings.ifBlank { defaultContentWarningFor(selectedStory.rating) },
+                                            curiosities = selectedStory.curiosities,
                                             chapterCount = selectedStory.chapters.count { !it.isDraft },
                                             wordCount = selectedStory.chapters.filter { !it.isDraft }.sumOf { it.body.length }
                                         )
@@ -1133,6 +1191,12 @@ fun StoryVerseApp() {
                                 returnTo = AppScreen.DETAILS
                             )
                         }
+                    } else null,
+                    onOpenComments = if (!selectedStory.remoteId.isNullOrBlank()) {
+                        {
+                            commentsOwnerId = selectedStory.remoteOwnerId
+                            commentsTarget = CommentTarget(storyId = selectedStory.remoteId.orEmpty(), storyTitle = selectedStory.title)
+                        }
                     } else null
                 )
                 AppScreen.REMOTE_DETAILS -> selectedRemote?.let { remote ->
@@ -1158,6 +1222,10 @@ fun StoryVerseApp() {
                         },
                         onAuthorClick = { openAuthorProfile(remote.ownerId, remote.author, AppScreen.REMOTE_DETAILS) },
                         onClose = { currentScreen = remoteDetailsReturnScreen },
+                        onOpenComments = {
+                            commentsOwnerId = remote.ownerId
+                            commentsTarget = CommentTarget(storyId = remote.id.orEmpty(), storyTitle = remote.title)
+                        },
                         onToast = { saveToast = it },
                         onMessage = { transferMessage = it }
                     )
@@ -1302,6 +1370,18 @@ fun StoryVerseApp() {
                     onFinishChapter = { showStoryEnding = true },
                     canGoBack = readingHistory.isNotEmpty(),
                     showEnding = showStoryEnding,
+                    commentsEnabled = !selectedStory.remoteId.isNullOrBlank(),
+                    excerptMarks = excerptMarks,
+                    onOpenExcerptComments = { start, end, text ->
+                        val ch = selectedStory.chapters.getOrNull(chapterIndex)
+                        commentsOwnerId = selectedStory.remoteOwnerId
+                        commentsTarget = CommentTarget(
+                            storyId = selectedStory.remoteId.orEmpty(), storyTitle = selectedStory.title,
+                            chapterIndex = chapterIndex,
+                            chapterTitle = ch?.title?.takeIf { it.isNotBlank() } ?: "Capítulo ${chapterIndex + 1}",
+                            excerptStart = start, excerptEnd = end, excerptText = text
+                        )
+                    },
                     onDismissEnding = { showStoryEnding = false; currentScreen = AppScreen.DETAILS }
                 )
             }
@@ -1441,6 +1521,21 @@ fun StoryVerseApp() {
             }
         )
     }
+    commentsTarget?.let { target ->
+        CommentsSheet(
+            target = target,
+            storyOwnerId = commentsOwnerId,
+            isLoggedIn = isLoggedIn,
+            onNeedLogin = { commentsTarget = null; currentScreen = AppScreen.PROFILE },
+            onDismiss = { commentsTarget = null; marksTick += 1 },
+            onAuthorClick = { userId, displayName ->
+                commentsTarget = null
+                openAuthorProfile(userId, displayName, currentScreen)
+            }
+        )
+    }
+    // Procura atualização no GitHub em silêncio ao abrir; só aparece um aviso se houver versão nova.
+    StartupUpdateCheck()
     accountNotice.value?.let { notice ->
         AlertDialog(
             onDismissRequest = { accountNotice.value = null },

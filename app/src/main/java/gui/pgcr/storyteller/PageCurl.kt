@@ -1,5 +1,7 @@
 package gui.pgcr.storyteller
 
+import androidx.compose.material3.Text // texto original: o leitor fica sem contorno
+
 import android.os.Bundle
 import android.content.Context
 import android.content.Intent
@@ -123,13 +125,16 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun BookSheetCard(
-    text: String,
+    page: ReaderPage,
     fontSize: Float,
     lineHeightMult: Float = 1.55f,
     pageMarginDp: Float = 20f,
     fontFamily: FontFamily,
     theme: ReaderThemeColors,
-    shadowIntensity: Float
+    shadowIntensity: Float,
+    marks: List<ExcerptMark> = emptyList(),
+    showGutter: Boolean = false,
+    hit: PageHitMap? = null
 ) {
     // Página limpa: sem contador interno (fica só no rodapé) e sem bordas
     Box(
@@ -137,15 +142,20 @@ internal fun BookSheetCard(
             .fillMaxSize()
             .background(theme.surface)
     ) {
-        Text(
-            text = text,
-            color = theme.text,
-            fontSize = fontSize.sp,
-            lineHeight = (fontSize * lineHeightMult).sp,
+        val gutter = if (showGutter) readerGutterDp(pageMarginDp) else 0f
+        ReaderPageBlocks(
+            page = page,
+            marks = marks,
+            theme = theme,
+            fontSize = fontSize,
+            lineHeightMult = lineHeightMult,
             fontFamily = fontFamily,
+            pageMarginDp = pageMarginDp,
+            showGutter = showGutter,
+            hit = hit,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = pageMarginDp.dp, vertical = 16.dp)
+                .padding(start = pageMarginDp.dp, end = (pageMarginDp - gutter).coerceAtLeast(0f).dp, top = 16.dp, bottom = 16.dp)
         )
         if (shadowIntensity > 0.01f) {
             Box(

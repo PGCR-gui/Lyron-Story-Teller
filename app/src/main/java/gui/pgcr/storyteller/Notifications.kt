@@ -10,6 +10,8 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,7 +34,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,8 +64,13 @@ private const val KEY_FAV_NOTIFIED = "fav_notified"        // storyId remoto -> 
 private const val KEY_MY_USER_ID = "my_user_id"
 private const val KEY_PERMISSION_ASKED = "permission_asked"
 
-internal const val CHANNEL_FAVORITES = "new_chapters_favorites"
-internal const val CHANNEL_AUTHORS = "followed_authors"
+// O som de um canal de notificação não pode ser trocado depois de criado (regra do Android 8+).
+// Por isso os canais com o áudio do app ganharam ids novos (_v2) e os antigos são apagados.
+internal const val CHANNEL_FAVORITES = "new_chapters_favorites_v2"
+internal const val CHANNEL_AUTHORS = "followed_authors_v2"
+internal const val CHANNEL_STORY_COMMENTS = "story_comments_v1"
+internal const val CHANNEL_COMMENT_REPLIES = "comment_replies_v1"
+private val OLD_CHANNEL_IDS = listOf("new_chapters_favorites", "followed_authors")
 
 private const val JOB_PERIODIC = 4101
 private const val JOB_NOW = 4102
@@ -129,18 +135,44 @@ internal fun saveMyUserIdForNotifications(context: Context, userId: String?) {
 // Canais e envio
 // ---------------------------------------------------------------------------
 
+/** Áudio das notificações do app: res/raw/lyron_notify.ogg */
+private fun notificationSoundUri(context: Context): Uri =
+    Uri.parse("android.resource://${context.packageName}/${R.raw.lyron_notify}")
+
 internal fun createNotificationChannels(context: Context) {
     val manager = NotificationManagerCompat.from(context)
+    OLD_CHANNEL_IDS.forEach { runCatching { manager.deleteNotificationChannel(it) } }
+    val sound = notificationSoundUri(context)
+    val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
     manager.createNotificationChannel(
         NotificationChannelCompat.Builder(CHANNEL_FAVORITES, NotificationManagerCompat.IMPORTANCE_DEFAULT)
             .setName("Capítulos novos (favoritas)")
             .setDescription("Avisa quando uma história favoritada recebe capítulos novos.")
+            .setSound(sound, attributes)
             .build()
     )
     manager.createNotificationChannel(
         NotificationChannelCompat.Builder(CHANNEL_AUTHORS, NotificationManagerCompat.IMPORTANCE_DEFAULT)
             .setName("Autores que você segue")
             .setDescription("Avisa quando um autor seguido publica uma história ou um capítulo novo.")
+            .setSound(sound, attributes)
+            .build()
+    )
+    manager.createNotificationChannel(
+        NotificationChannelCompat.Builder(CHANNEL_STORY_COMMENTS, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            .setName("Comentários nas suas histórias")
+            .setDescription("Avisa quando alguém comenta em uma história sua.")
+            .setSound(sound, attributes)
+            .build()
+    )
+    manager.createNotificationChannel(
+        NotificationChannelCompat.Builder(CHANNEL_COMMENT_REPLIES, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            .setName("Respostas aos seus comentários")
+            .setDescription("Avisa quando alguém responde a um comentário seu.")
+            .setSound(sound, attributes)
             .build()
     )
 }
@@ -416,6 +448,18 @@ internal fun SettingsNotificationsScreen(
             description = "Avisa quando um autor seguido publica uma história ou um capítulo novo.",
             checked = settings.notifyFollowedAuthors,
             onCheckedChange = { onSettingsChange(settings.copy(notifyFollowedAuthors = it)) }
+        )
+        NotificationSwitchCard(
+            title = "Comentários nas minhas histórias",
+            description = "Avisa quando alguém comenta em uma história sua.",
+            checked = settings.notifyCommentsOnStory,
+            onCheckedChange = { onSettingsChange(settings.copy(notifyCommentsOnStory = it)) }
+        )
+        NotificationSwitchCard(
+            title = "Respostas aos meus comentários",
+            description = "Avisa quando alguém responde a um comentário seu.",
+            checked = settings.notifyRepliesToComments,
+            onCheckedChange = { onSettingsChange(settings.copy(notifyRepliesToComments = it)) }
         )
 
         Text("Autores que você segue", color = PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

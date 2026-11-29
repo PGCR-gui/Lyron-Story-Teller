@@ -233,7 +233,8 @@ internal fun loadUserStories(context: Context): List<Story> {
                             }, choices,
                             chapter.optBoolean("isEnding", false),
                             chapter.optString("endingMessage", "Você chegou a um desfecho desta história."), images,
-                            chapter.optBoolean("isDraft", false)))
+                            chapter.optBoolean("isDraft", false),
+                            chapter.optString("curiosities")))
                     }
                 }
                 val tagsJson = item.optJSONArray("tags") ?: JSONArray()
@@ -280,6 +281,7 @@ internal fun loadUserStories(context: Context): List<Story> {
                     remoteId = item.optString("remoteId").takeIf { it.isNotBlank() && it != "null" },
                     remoteUpdatedAt = item.optString("remoteUpdatedAt").takeIf { it.isNotBlank() && it != "null" },
                     remoteOwnerId = item.optString("remoteOwnerId").takeIf { it.isNotBlank() && it != "null" },
+                    curiosities = item.optString("curiosities"),
                     id = item.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: run {
                         UUID.nameUUIDFromBytes("$i|${item.toString()}".toByteArray()).toString()
                     }
@@ -413,7 +415,10 @@ internal fun loadAppSettings(context: Context): AppSettings {
             readerLineHeight = json.optDouble("readerLineHeight", 1.55).toFloat().coerceIn(1.2f, 2.2f),
             readerMarginDp = json.optDouble("readerMarginDp", 20.0).toFloat().coerceIn(8f, 48f),
             notifyFavorites = json.optBoolean("notifyFavorites", true),
-            notifyFollowedAuthors = json.optBoolean("notifyFollowedAuthors", true)
+            notifyFollowedAuthors = json.optBoolean("notifyFollowedAuthors", true),
+            notifyCommentsOnStory = json.optBoolean("notifyCommentsOnStory", true),
+            notifyRepliesToComments = json.optBoolean("notifyRepliesToComments", true),
+            textOutline = json.optBoolean("textOutline", true)
         )
     }.getOrDefault(AppSettings())
 }
@@ -440,6 +445,9 @@ internal fun saveAppSettings(context: Context, settings: AppSettings) {
         .put("readerMarginDp", settings.readerMarginDp.toDouble())
         .put("notifyFavorites", settings.notifyFavorites)
         .put("notifyFollowedAuthors", settings.notifyFollowedAuthors)
+        .put("notifyCommentsOnStory", settings.notifyCommentsOnStory)
+        .put("notifyRepliesToComments", settings.notifyRepliesToComments)
+        .put("textOutline", settings.textOutline)
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .edit().putString(APP_SETTINGS_KEY, json.toString()).apply()
 }
@@ -493,7 +501,8 @@ internal fun saveUserStories(context: Context, stories: List<Story>) {
             chapters.put(JSONObject().put("title", chapter.title).put("body", chapter.body)
                 .put("spans", spans).put("paragraphs", paragraphs).put("id", chapter.id)
                 .put("choices", choices).put("isEnding", chapter.isEnding)
-                .put("endingMessage", chapter.endingMessage).put("images", images).put("isDraft", chapter.isDraft))
+                .put("endingMessage", chapter.endingMessage).put("images", images).put("isDraft", chapter.isDraft)
+                .put("curiosities", chapter.curiosities))
         }
         val tagsJson = JSONArray()
         story.tags.forEach { tagsJson.put(it) }
@@ -519,6 +528,7 @@ internal fun saveUserStories(context: Context, stories: List<Story>) {
             .put("remoteId", story.remoteId ?: JSONObject.NULL)
             .put("remoteUpdatedAt", story.remoteUpdatedAt ?: JSONObject.NULL)
             .put("remoteOwnerId", story.remoteOwnerId ?: JSONObject.NULL)
+            .put("curiosities", story.curiosities)
             .put("id", story.id))
     }
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

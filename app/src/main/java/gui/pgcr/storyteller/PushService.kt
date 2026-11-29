@@ -1,5 +1,3 @@
-// MODELO "firebase": o build copia este arquivo para src/main/java/.../PushService.kt
-// conforme exista (ou não) app/google-services.json. Edite AQUI, não a cópia.
 package gui.pgcr.storyteller
 
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -12,7 +10,7 @@ import com.google.firebase.messaging.RemoteMessage
  * aviso aparece (o segundo apenas atualiza o primeiro, sem tocar de novo).
  *
  * Campos esperados em message.data:
- *   kind = "favorite" | "author", title, body, story_id, owner_id
+ *   kind = "favorite" | "author" | "story_comment" | "comment_reply", title, body, story_id, owner_id
  */
 class PushService : FirebaseMessagingService() {
 
@@ -34,6 +32,14 @@ class PushService : FirebaseMessagingService() {
             "author" -> {
                 if (!settings.notifyFollowedAuthors) return
                 postNotification(applicationContext, CHANNEL_AUTHORS, "author-${data["owner_id"].orEmpty()}", title, body)
+            }
+            "story_comment" -> {
+                if (!settings.notifyCommentsOnStory) return
+                postNotification(applicationContext, CHANNEL_STORY_COMMENTS, "comment-${data["comment_id"].orEmpty()}", title, body)
+            }
+            "comment_reply" -> {
+                if (!settings.notifyRepliesToComments) return
+                postNotification(applicationContext, CHANNEL_COMMENT_REPLIES, "reply-${data["comment_id"].orEmpty()}", title, body)
             }
         }
     }

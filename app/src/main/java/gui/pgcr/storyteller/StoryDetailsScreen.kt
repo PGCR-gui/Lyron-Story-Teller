@@ -144,7 +144,9 @@ internal fun StoryDetailsScreen(
     transferBusy: Boolean,
     onStatsClick: () -> Unit,
     stats: StoryStats,
-    onAuthorClick: (() -> Unit)? = null
+    onAuthorClick: (() -> Unit)? = null,
+    /** Abre os comentários da história (só existe para histórias com vínculo online). */
+    onOpenComments: (() -> Unit)? = null
 ) {
     val isChoiceStory = story.isChoiceStory
     var synopsisExpanded by remember(story.id) { mutableStateOf(false) }
@@ -345,6 +347,9 @@ internal fun StoryDetailsScreen(
                 warnings = story.contentWarnings.ifBlank { defaultContentWarningFor(story.rating) }
             )
         }
+        if (story.curiosities.isNotBlank()) {
+            item { CuriositiesCard(title = "Curiosidades e informações", text = story.curiosities) }
+        }
         item {
             if (hasProgress) {
                 Button(
@@ -375,6 +380,11 @@ internal fun StoryDetailsScreen(
             if (isChoiceStory) {
                 OutlinedButton(onClick = onStatsClick, modifier = Modifier.fillMaxWidth()) {
                     Text("Estatísticas · $pathCount caminhos · $endingCount finais", color = Accent)
+                }
+            }
+            if (onOpenComments != null) {
+                OutlinedButton(onClick = onOpenComments, modifier = Modifier.fillMaxWidth()) {
+                    Text("💬 Comentários da história", color = Accent)
                 }
             }
             OutlinedButton(onClick = onExportClick, enabled = !transferBusy, modifier = Modifier.fillMaxWidth()) {
