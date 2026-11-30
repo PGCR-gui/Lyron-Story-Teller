@@ -23,6 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
 
 /** Texto de exemplo usado em todas as pré-visualizações do leitor. */
 internal const val READER_SAMPLE_TITLE = "Capítulo 1 · A porta do farol"
@@ -93,9 +98,10 @@ internal fun ReaderThemeOptionCard(
     lineHeightMult: Float,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    textColorOverride: Long = 0L
 ) {
-    val theme = readerThemeColors(themeId)
+    val theme = readerThemeColors(themeId).withTextColor(textColorOverride)
     val font = rememberReaderFont(fontId)
     val shape = RoundedCornerShape(14.dp)
     val previewSize = fontSize.coerceIn(12f, 20f)
@@ -103,7 +109,7 @@ internal fun ReaderThemeOptionCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(theme.background)
+            .readerBackground(theme)
             .border(
                 width = if (selected) 2.dp else 1.dp,
                 color = if (selected) Accent else theme.secondary.copy(alpha = 0.4f),
@@ -146,7 +152,7 @@ internal fun ReaderThemeOptionCard(
 /** Pré-visualização fiel do leitor: tema, fonte, tamanho, espaçamento e margem atuais. */
 @Composable
 internal fun ReaderLivePreview(settings: AppSettings, modifier: Modifier = Modifier) {
-    val theme = readerThemeColors(settings.readerThemeId)
+    val theme = readerThemeColors(settings.readerThemeId).withTextColor(settings.readerTextColor)
     val font = rememberReaderFont(settings.readerFontFamily)
     val fontName = readerFontLabel(settings.readerFontFamily)
     val shape = RoundedCornerShape(14.dp)
@@ -155,7 +161,7 @@ internal fun ReaderLivePreview(settings: AppSettings, modifier: Modifier = Modif
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(theme.background)
+            .readerBackground(theme)
             .border(1.dp, theme.secondary.copy(alpha = 0.4f), shape)
             .padding(horizontal = settings.readerMarginDp.coerceIn(8f, 28f).dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -194,5 +200,56 @@ internal fun ReaderFontSample(fontId: String, label: String, modifier: Modifier 
     Column(modifier = modifier) {
         Text(label, color = PrimaryText, fontFamily = font, fontSize = 16.sp)
         Text("Aa Bb Cc 123 — A rápida raposa marrom", color = SecondaryText, fontFamily = font, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+
+private val READER_TEXT_SWATCHES = listOf(
+    0xFF1A1A1A, 0xFF3B2A1A, 0xFF4A4A4A, 0xFF8A8A8A, 0xFFD8D8D8, 0xFFF5EBD8,
+    0xFFFFFFFF, 0xFFF2C879, 0xFFCFE8C4, 0xFFC9DEF5, 0xFFE8C4F0
+).map { androidx.compose.ui.graphics.Color(it).toArgb().toLong() }
+
+/** Escolha da cor do texto do leitor, separada do tema: "A" = padrão do tema, depois uma paleta. */
+@Composable
+internal fun ReaderTextColorPicker(
+    selected: Long,
+    themeText: androidx.compose.ui.graphics.Color,
+    onSelect: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    @Composable
+    fun Swatch(color: androidx.compose.ui.graphics.Color, isSelected: Boolean, mark: String?, onClick: () -> Unit) {
+        Box(
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(color)
+                .border(
+                    width = if (isSelected) 3.dp else 1.dp,
+                    color = if (isSelected) Accent else SecondaryText.copy(alpha = 0.5f),
+                    shape = androidx.compose.foundation.shape.CircleShape
+                )
+                .clickable(onClick = onClick)
+        ) {
+            if (mark != null) {
+                Text(
+                    mark,
+                    color = if (color.luminance() > 0.5f) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        Swatch(themeText, selected == 0L, "A") { onSelect(0L) }
+        READER_TEXT_SWATCHES.forEach { argb ->
+            Swatch(androidx.compose.ui.graphics.Color(argb.toInt()), selected == argb, null) { onSelect(argb) }
+        }
     }
 }

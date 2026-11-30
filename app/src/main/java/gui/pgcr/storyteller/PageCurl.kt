@@ -140,7 +140,7 @@ internal fun BookSheetCard(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(theme.surface)
+            .readerBackground(theme, page = true)
     ) {
         val gutter = if (showGutter) readerGutterDp(pageMarginDp) else 0f
         ReaderPageBlocks(

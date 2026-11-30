@@ -82,8 +82,8 @@ android {
         applicationId = "gui.pgcr.storyteller"  
         minSdk = 26  
         targetSdk = 37
-        versionCode = 15
-        versionName = "0.15"
+        versionCode = 17
+        versionName = "0.17"
         
         vectorDrawables { 
             useSupportLibrary = true

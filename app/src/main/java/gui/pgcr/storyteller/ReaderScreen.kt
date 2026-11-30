@@ -172,6 +172,8 @@ internal fun ReaderScreen(
     onPageMarginChange: (Float) -> Unit,
     readerThemeId: String,
     onReaderThemeChange: (String) -> Unit,
+    readerTextColor: Long = 0L,
+    onReaderTextColorChange: (Long) -> Unit = {},
     readerMode: String,
     onReaderModeChange: (String) -> Unit,
     readerFontFamily: String,
@@ -191,7 +193,7 @@ internal fun ReaderScreen(
     val context = LocalContext.current
     val chapter = story.chapters[chapterIndex]
     val scrollState = rememberScrollState()
-    val theme = readerThemeColors(readerThemeId)
+    val theme = readerThemeColors(readerThemeId).withTextColor(readerTextColor)
     val fontFamily = remember(readerFontFamily) { resolveFontFamily(readerFontFamily, loadCustom = true, context = context) }
     var showReaderMenu by remember { mutableStateOf(false) }
 
@@ -340,7 +342,7 @@ internal fun ReaderScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(theme.background)
+            .readerBackground(theme)
             .graphicsLayer {
                 val t = chapterAnim.value
                 translationX = t * size.width * 0.28f
@@ -695,6 +697,12 @@ internal fun ReaderScreen(
                             Text(label, color = PrimaryText, fontSize = 14.sp)
                         }
                     }
+                    Text("Cor do texto", color = SecondaryText, fontSize = 12.sp)
+                    ReaderTextColorPicker(
+                        selected = readerTextColor,
+                        themeText = readerThemeColors(readerThemeId).text,
+                        onSelect = onReaderTextColorChange
+                    )
                     Text("Fonte", color = SecondaryText, fontSize = 12.sp)
                     READER_FONT_OPTIONS.forEach { (id, label) ->
                         Row(

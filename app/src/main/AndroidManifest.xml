@@ -11,6 +11,17 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Atualizador do app: instalar o APK baixado do GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Acesso a todos os arquivos: abrir .lyr/.txt de qualquer pasta e salvar direto no .txt editado (Android 11+) -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <!-- Android 8–10: permissões comuns de armazenamento (no 11+ vale a de cima) -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
     <application 
         android:allowBackup="true" 
         android:icon="@mipmap/ic_launcher" 
@@ -62,6 +73,45 @@
                 <data
                     android:scheme="gui.pgcr.storyteller"
                     android:host="login-callback" />
+            </intent-filter>
+
+            <!-- "Abrir com" em arquivos .lyr (importa a história). O .lyr não tem tipo MIME próprio,
+                 então o filtro casa pelo nome do arquivo; os padrões repetidos cobrem nomes com pontos. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.lyr" />
+                <data android:pathPattern=".*\\..*\\.lyr" />
+                <data android:pathPattern=".*\\..*\\..*\\.lyr" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.lyr" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.lyr" />
+            </intent-filter>
+
+            <!-- "Abrir com" / "Editar com" em arquivos de texto (.txt): importar em um capítulo ou abrir no editor simples -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.txt" />
+                <data android:pathPattern=".*\\..*\\.txt" />
+                <data android:pathPattern=".*\\..*\\..*\\.txt" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.txt" />
             </intent-filter>
         </activity>
     </application>

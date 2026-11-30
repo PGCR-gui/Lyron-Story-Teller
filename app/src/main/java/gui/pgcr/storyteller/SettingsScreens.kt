@@ -272,106 +272,119 @@ internal fun SettingsReaderScreen(
     onSettingsChange: (AppSettings) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-    // Pré-visualização sempre visível: muda na hora ao trocar tema, fonte, tamanho, espaçamento ou margem.
-    ReaderLivePreview(
-        settings = settings,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)
-    )
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text("Modo de leitura padrão", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            FilterChip(
-                selected = settings.readerMode == "continuous",
-                onClick = { onSettingsChange(settings.copy(readerMode = "continuous")) },
-                label = { Text("Contínuo (rolagem)") }
-            )
-            FilterChip(
-                selected = settings.readerMode == "paginated",
-                onClick = { onSettingsChange(settings.copy(readerMode = "paginated")) },
-                label = { Text("Paginado (livro)") }
-            )
-        }
-
-        HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
-        Text(
-            "Tamanho padrão do texto: ${settings.defaultReaderFontSize.toInt()} sp",
-            color = PrimaryText,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold
+        ReaderLivePreview(
+            settings = settings,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)
         )
-        Slider(
-            value = settings.defaultReaderFontSize,
-            onValueChange = { onSettingsChange(settings.copy(defaultReaderFontSize = it)) },
-            valueRange = 8f..28f,
-            steps = 19,
-            colors = SliderDefaults.colors(
-                thumbColor = Accent,
-                activeTrackColor = Accent,
-                inactiveTrackColor = SecondaryText.copy(alpha = 0.3f)
-            )
-        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text("Modo de leitura padrão", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                FilterChip(
+                    selected = settings.readerMode == "continuous",
+                    onClick = { onSettingsChange(settings.copy(readerMode = "continuous")) },
+                    label = { Text("Contínuo (rolagem)") }
+                )
+                FilterChip(
+                    selected = settings.readerMode == "paginated",
+                    onClick = { onSettingsChange(settings.copy(readerMode = "paginated")) },
+                    label = { Text("Paginado (livro)") }
+                )
+            }
 
-        HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
-        Text("Tema do leitor", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Cada tema aparece com a fonte e o tamanho escolhidos.", color = SecondaryText, fontSize = 12.sp)
-        READER_THEME_OPTIONS.forEach { (id, label) ->
-            ReaderThemeOptionCard(
-                themeId = id,
-                label = label,
-                fontId = settings.readerFontFamily,
-                fontSize = settings.defaultReaderFontSize,
-                lineHeightMult = settings.readerLineHeight,
-                selected = settings.readerThemeId == id,
-                onClick = { onSettingsChange(settings.copy(readerThemeId = id)) }
+            HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
+            Text(
+                "Tamanho padrão do texto: ${settings.defaultReaderFontSize.toInt()} sp",
+                color = PrimaryText,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
             )
-        }
+            Slider(
+                value = settings.defaultReaderFontSize,
+                onValueChange = { onSettingsChange(settings.copy(defaultReaderFontSize = it)) },
+                valueRange = 8f..28f,
+                steps = 19,
+                colors = SliderDefaults.colors(
+                    thumbColor = Accent,
+                    activeTrackColor = Accent,
+                    inactiveTrackColor = SecondaryText.copy(alpha = 0.3f)
+                )
+            )
 
-        HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
-        Text("Fonte do leitor", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        READER_FONT_OPTIONS.forEach { (id, label) ->
-            val selected = settings.readerFontFamily == id
+            HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
+            Text("Tema do leitor", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Cada tema aparece com a fonte e o tamanho escolhidos.", color = SecondaryText, fontSize = 12.sp)
+            READER_THEME_OPTIONS.forEach { (id, label) ->
+                ReaderThemeOptionCard(
+                    themeId = id,
+                    label = label,
+                    fontId = settings.readerFontFamily,
+                    fontSize = settings.defaultReaderFontSize,
+                    lineHeightMult = settings.readerLineHeight,
+                    selected = settings.readerThemeId == id,
+                    onClick = { onSettingsChange(settings.copy(readerThemeId = id)) },
+                    textColorOverride = settings.readerTextColor
+                )
+            }
+
+            HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
+            Text("Cor da fonte", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Escolha a cor do texto separadamente do tema. O \"A\" volta para a cor padrão do tema.",
+                color = SecondaryText,
+                fontSize = 12.sp
+            )
+            ReaderTextColorPicker(
+                selected = settings.readerTextColor,
+                themeText = readerThemeColors(settings.readerThemeId).text,
+                onSelect = { onSettingsChange(settings.copy(readerTextColor = it)) }
+            )
+
+            HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
+            Text("Fonte do leitor", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            READER_FONT_OPTIONS.forEach { (id, label) ->
+                val selected = settings.readerFontFamily == id
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSettingsChange(settings.copy(readerFontFamily = id)) }
+                        .padding(vertical = 4.dp)
+                ) {
+                    RadioButton(
+                        selected = selected,
+                        onClick = { onSettingsChange(settings.copy(readerFontFamily = id)) },
+                        colors = RadioButtonDefaults.colors(selectedColor = Accent)
+                    )
+                    ReaderFontSample(fontId = id, label = label, modifier = Modifier.weight(1f))
+                }
+            }
+            CustomFontSection(
+                selectedId = settings.readerFontFamily,
+                onSelect = { onSettingsChange(settings.copy(readerFontFamily = it)) }
+            )
+
+            HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSettingsChange(settings.copy(readerFontFamily = id)) }
-                    .padding(vertical = 4.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
-                RadioButton(
-                    selected = selected,
-                    onClick = { onSettingsChange(settings.copy(readerFontFamily = id)) },
-                    colors = RadioButtonDefaults.colors(selectedColor = Accent)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Carregar fontes personalizadas", color = PrimaryText, fontWeight = FontWeight.Medium)
+                    Text("Habilita as fontes especiais embutidas no leitor.", color = SecondaryText, fontSize = 12.sp)
+                }
+                Switch(
+                    checked = settings.loadCustomFonts,
+                    onCheckedChange = { onSettingsChange(settings.copy(loadCustomFonts = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Accent)
                 )
-                ReaderFontSample(fontId = id, label = label, modifier = Modifier.weight(1f))
             }
         }
-        CustomFontSection(
-            selectedId = settings.readerFontFamily,
-            onSelect = { onSettingsChange(settings.copy(readerFontFamily = it)) }
-        )
-
-        HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Carregar fontes personalizadas", color = PrimaryText, fontWeight = FontWeight.Medium)
-                Text("Habilita as fontes especiais embutidas no leitor.", color = SecondaryText, fontSize = 12.sp)
-            }
-            Switch(
-                checked = settings.loadCustomFonts,
-                onCheckedChange = { onSettingsChange(settings.copy(loadCustomFonts = it)) },
-                colors = SwitchDefaults.colors(checkedTrackColor = Accent)
-            )
-        }
-    }
     }
 }
 
@@ -411,6 +424,35 @@ internal fun SettingsContentScreen(
                     onCheckedChange = { onSettingsChange(settings.copy(confirmBeforeExport = it)) },
                     colors = SwitchDefaults.colors(checkedTrackColor = Accent)
                 )
+            }
+        }
+
+        val allFilesGranted by rememberHasAllFilesAccess()
+        val requestAllFiles = rememberAllFilesAccessRequest()
+        Text("Arquivos do aparelho", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CardColor),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (allFilesGranted) "Acesso a todos os arquivos concedido ✓" else "Acesso a todos os arquivos desligado",
+                    color = if (allFilesGranted) SuccessColor else WarnColor,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Permite abrir arquivos .lyr e .txt de qualquer pasta (\"Abrir com\" no gerenciador de arquivos) " +
+                        "e salvar direto no arquivo de texto que você editou, sem precisar escolher o destino de novo.",
+                    color = SecondaryText,
+                    fontSize = 12.sp
+                )
+                if (!allFilesGranted) {
+                    Button(
+                        onClick = { requestAllFiles() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)
+                    ) { Text("Permitir") }
+                }
             }
         }
     }
@@ -460,14 +502,25 @@ internal fun SettingsAboutScreen() {
             ) {
                 Text("Changelog", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 ChangelogEntry(
+                    version = "0.17",
+                    items = listOf(
+                        "Novo modo de visualização do app: Estante de Madeira.",
+                        "Correções no server e no app: agora realmente há notificações sobre comentários.",
+                        "Novos temas de leitura com texturas (a maioria baseada em papel).",
+                        "Opção de abrir arquivos .lyr e importar txt em capítulos externamente.",
+                        "Opção de abrir e editar arquivos de texto externamente (Experimental e requer acesso a todos os arquivos).",
+                        "O resto tu descobre aí."
+                    )
+                )
+                ChangelogEntry(
                     version = "0.15",
                     items = listOf(
-                        "Seção de comentários em histórias ou trechos de capítulos, com like/dislike",
+                        "Seção de comentários em histórias ou trechos de capítulos, com like/dislike.",
                         "Notificações de comentários nas suas histórias (ativável nas configurações).",
                         "Notificações de respostas aos seus comentários (ativável nas configurações).",
                         "Correção do tema Musgo (tirei aquele vermelho com cara de AVC).",
                         "Contorno em letras (pra melhorar o contraste).",
-                        "Correção no Layout de citações.",
+                        "Correção no Layout de citações do leitor.",
                         "Novo som de notificação.",
                         "Adição de aba para curiosidades e notas em histórias e capítulos.",
                         "Modificação em app e server para carregar aviso de conteúdo real ao invés de placeholder.",
@@ -475,10 +528,10 @@ internal fun SettingsAboutScreen() {
                     )
                 )
                 ChangelogEntry(
-                    version = "Base - 0.10",
+                    version = "Base à 0.10",
                     items = listOf(
+                        "Comentários em história, capítulo e trecho, com respostas e reações.",
                         "Notificações de capítulos novos em favoritas e autores seguidos.",
-                        "Editor com funções de importar e exportar textos em .txt",
                         "Leitor com temas, fontes e modo paginado/contínuo."
                     )
                 )
@@ -638,7 +691,7 @@ internal fun ProfileSettingsSection(
             else -> UsernameCheck.CHECKING
         }
         if (usernameCheck == UsernameCheck.CHECKING) {
-            kotlinx.coroutines.delay(500) // espera o usuário parar de digitar
+            kotlinx.coroutines.delay(500)
             usernameCheck = when (onCheckUsername(candidate)) {
                 true -> UsernameCheck.AVAILABLE
                 false -> UsernameCheck.TAKEN

@@ -664,38 +664,42 @@ internal fun ExploreScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (shelfViewState.value) 0.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            Text("Pesquisar histórias", color = PrimaryText, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Busque pelo título, autor, gênero ou tag, na biblioteca e nas histórias públicas online.",
-                color = SecondaryText,
-                fontSize = 14.sp
-            )
-        }
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Nome da história…") },
-                placeholder = { Text("Ex.: horizonte, fantasia…") }
-            )
-        }
-        if (allGenres.isNotEmpty()) {
-            item {
+        item(key = "search_header") {
+            val header: @Composable ColumnScope.() -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Pesquisar histórias", color = PrimaryText, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Busque pelo título, autor, gênero ou tag, na biblioteca e nas histórias públicas online.",
+                        color = SecondaryText,
+                        fontSize = 14.sp
+                    )
+                }
+                if (shelfViewState.value) {
+                    SearchPlaqueField(query, { query = it }, "Nome da história…")
+                } else {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Nome da história…") },
+                    placeholder = { Text("Ex.: horizonte, fantasia…") }
+                )
+                }
+                if (allGenres.isNotEmpty()) {
+                    Column {
                 Text("Gênero", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(selected = genreFilter == null, onClick = { genreFilter = null }, label = { Text("Todos") })
+                    WoodAwareFilterChip(selected = genreFilter == null, onClick = { genreFilter = null }, label = { Text("Todos") })
                 }
                 // chips wrap via multiple rows roughly
                 allGenres.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { g ->
-                            FilterChip(
+                            WoodAwareFilterChip(
                                 selected = genreFilter == g,
                                 onClick = { genreFilter = if (genreFilter == g) null else g },
                                 label = { Text(g, fontSize = 11.sp) }
@@ -703,15 +707,15 @@ internal fun ExploreScreen(
                         }
                     }
                 }
-            }
-        }
-        if (allTags.isNotEmpty()) {
-            item {
+                    }
+                }
+                if (allTags.isNotEmpty()) {
+                    Column {
                 Text("Tags", color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 allTags.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { tag ->
-                            FilterChip(
+                            WoodAwareFilterChip(
                                 selected = tagFilter == tag,
                                 onClick = { tagFilter = if (tagFilter == tag) null else tag },
                                 label = { Text("#$tag", fontSize = 11.sp) }
@@ -719,12 +723,20 @@ internal fun ExploreScreen(
                         }
                     }
                 }
+                    }
+                }
             }
+            if (shelfViewState.value) WoodInfoPanel(content = header)
+            else Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = header)
         }
 
         // Biblioteca
-        item(key = "header_library") {
-            Text("Na biblioteca", color = PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (shelfViewState.value) {
+            shelfHeader("shelf-head-library", "Na biblioteca")
+        } else {
+            item(key = "header_library") {
+                Text("Na biblioteca", color = PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
         }
         if (filtered.isEmpty()) {
             item(key = "empty_library") {
@@ -736,14 +748,22 @@ internal fun ExploreScreen(
                 )
             }
         } else {
-            items(filtered, key = { "local:${it.id}" }) { story ->
-                StoryCard(story = story, onClick = { onStoryClick(story) })
+            if (shelfViewState.value) {
+                shelfRows(filtered.map { it.toShelfEntry { onStoryClick(it) } }, "local")
+            } else {
+                items(filtered, key = { "local:${it.id}" }) { story ->
+                    StoryCard(story = story, onClick = { onStoryClick(story) })
+                }
             }
         }
 
         // Catálogo online
-        item(key = "header_online") {
-            Text("Histórias online", color = PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (shelfViewState.value) {
+            shelfHeader("shelf-head-online", "Histórias online")
+        } else {
+            item(key = "header_online") {
+                Text("Histórias online", color = PrimaryText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
         }
         when {
             onlineLoading -> item(key = "online_loading") {
@@ -765,6 +785,16 @@ internal fun ExploreScreen(
                     fontSize = 14.sp
                 )
             }
+            shelfViewState.value -> shelfRows(
+                filteredOnline.map { remote ->
+                    remote.toShelfEntry(
+                        badge = null,
+                        isFavorite = remote.id != null && remote.id in favoriteRemoteIds,
+                        onClick = { onOpenDetails?.invoke(remote) ?: onImportRemote(remote) }
+                    )
+                },
+                "remote"
+            )
             else -> items(filteredOnline, key = { "remote:${it.id ?: it.title}" }) { remote ->
                 RemoteStoryCard(
                     remote = remote,
@@ -776,6 +806,9 @@ internal fun ExploreScreen(
                     isFavorite = remote.id != null && remote.id in favoriteRemoteIds
                 )
             }
+        }
+        if (shelfViewState.value) {
+            shelfFiller((filtered.size + 2) / 3 + (filteredOnline.size + 2) / 3, trailing = 0.dp)
         }
     }
 }
@@ -803,23 +836,25 @@ internal fun LibraryScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (shelfViewState.value) 0.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
+            val header: @Composable ColumnScope.() -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Sua biblioteca", color = PrimaryText, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text("Favoritas, suas obras e histórias importadas.", color = SecondaryText, fontSize = 13.sp)
-            OutlinedButton(onClick = onImportClick, enabled = !transferBusy, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onImportClick, enabled = !transferBusy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (transferBusy) "Processando arquivo…" else "Importar história .lyr", color = Accent)
             }
-        }
-        if (allGenres.isNotEmpty()) {
-            item {
+                }
+                if (allGenres.isNotEmpty()) {
+                    Column {
                 Text("Filtrar por gênero", color = PrimaryText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Surface(
-                        color = if (selectedGenreFilter == null) Accent else CardColor,
+                        color = woodChipColor(selectedGenreFilter == null),
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.clickable { selectedGenreFilter = null }
                     ) {
@@ -837,7 +872,7 @@ internal fun LibraryScreen(
                         row.forEach { genre ->
                             val selected = selectedGenreFilter == genre
                             Surface(
-                                color = if (selected) Accent else CardColor,
+                                color = woodChipColor(selected),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier.clickable {
                                     selectedGenreFilter = if (selected) null else genre
@@ -853,35 +888,67 @@ internal fun LibraryScreen(
                         }
                     }
                 }
+                    }
+                }
             }
+            if (shelfViewState.value) WoodInfoPanel(content = header)
+            else Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = header)
         }
-        item {
-            Text("★ Favoritas", color = WarnColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (shelfViewState.value) {
+            shelfHeader("shelf-head-fav", "Favoritas")
+        } else {
+            item {
+                Text("★ Favoritas", color = WarnColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
         }
         if (filteredFavorites.isEmpty()) {
             item { Text("Nenhuma história favorita ainda.", color = SecondaryText, fontSize = 13.sp) }
         } else {
-            items(filteredFavorites, key = { "fav-${it.id}" }) { story ->
-                StoryCard(story = story, onClick = { onStoryClick(story) })
+            if (shelfViewState.value) {
+                shelfRows(filteredFavorites.map { it.toShelfEntry { onStoryClick(it) } }, "fav")
+            } else {
+                items(filteredFavorites, key = { "fav-${it.id}" }) { story ->
+                    StoryCard(story = story, onClick = { onStoryClick(story) })
+                }
             }
         }
-        item {
-            Text("✎ Minhas histórias", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (shelfViewState.value) {
+            shelfHeader("shelf-head-mine", "Minhas histórias")
+        } else {
+            item {
+                Text("✎ Minhas histórias", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
         }
         if (filteredWritten.isEmpty()) {
             item { Text("Você ainda não escreveu nenhuma história.", color = SecondaryText, fontSize = 13.sp) }
         } else {
-            items(filteredWritten, key = { "mine-${it.id}" }) { story ->
-                StoryCard(story = story, onClick = { onStoryClick(story) })
+            if (shelfViewState.value) {
+                shelfRows(filteredWritten.map { it.toShelfEntry { onStoryClick(it) } }, "mine")
+            } else {
+                items(filteredWritten, key = { "mine-${it.id}" }) { story ->
+                    StoryCard(story = story, onClick = { onStoryClick(story) })
+                }
             }
         }
         if (filteredOthers.isNotEmpty()) {
-            item {
-                Text("Importadas e Baixadas", color = SecondaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            if (shelfViewState.value) {
+                shelfHeader("shelf-head-other", "Baixadas")
+            } else {
+                item {
+                    Text("Baixadas", color = SecondaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
             }
-            items(filteredOthers, key = { "other-${it.id}" }) { story ->
-                StoryCard(story = story, onClick = { onStoryClick(story) })
+            if (shelfViewState.value) {
+                shelfRows(filteredOthers.map { it.toShelfEntry { onStoryClick(it) } }, "other")
+            } else {
+                items(filteredOthers, key = { "other-${it.id}" }) { story ->
+                    StoryCard(story = story, onClick = { onStoryClick(story) })
+                }
             }
+        }
+        if (shelfViewState.value) {
+            val rowCount = listOf(filteredFavorites, filteredWritten, filteredOthers).sumOf { (it.size + 2) / 3 }
+            shelfFiller(rowCount, trailing = 0.dp)
         }
     }
 }

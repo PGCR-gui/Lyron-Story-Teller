@@ -84,6 +84,27 @@ internal fun SettingsAppearanceScreen(
                 )
             }
         }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CardColor),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Estante de madeira", color = PrimaryText, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Mostra as histórias em estantes, 3 por linha, em Explorar (no modo grade), Pesquisar e Biblioteca.",
+                        color = SecondaryText,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = settings.shelfView,
+                    onCheckedChange = { onSettingsChange(settings.copy(shelfView = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = OnAccent)
+                )
+            }
+        }
         Text("Tema do aplicativo", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text("Escolha a paleta de cores da interface principal.", color = SecondaryText, fontSize = 13.sp)
 

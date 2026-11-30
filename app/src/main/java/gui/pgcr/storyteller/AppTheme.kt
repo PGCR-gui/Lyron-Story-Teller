@@ -121,6 +121,7 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.draw.paint
 
 internal data class AppThemeColors(
     val background: Color,
@@ -265,7 +266,9 @@ internal data class ReaderThemeColors(
     val text: Color,
     val secondary: Color,
     val accent: Color,
-    val surface: Color
+    val surface: Color,
+    /** Foto de fundo (res/drawable-nodpi) para temas com textura; null = cor lisa. */
+    val backgroundRes: Int? = null
 )
 
 internal fun readerThemeColors(id: String): ReaderThemeColors = when (id) {
@@ -304,6 +307,46 @@ internal fun readerThemeColors(id: String): ReaderThemeColors = when (id) {
         accent = Color(0xFF6FCF97),
         surface = Color(0xFF16261F)
     )
+    "parchment_stain" -> ReaderThemeColors( // papel manchado, tons de café
+        background = Color(0xFFF0D9B0),
+        text = Color(0xFF2E1B0B),
+        secondary = Color(0xFF6B4A2B),
+        accent = Color(0xFF8A3F12),
+        surface = Color(0xFFE0B880),
+        backgroundRes = R.drawable.reader_bg_stain
+    )
+    "golden_grunge" -> ReaderThemeColors( // amarelo-ouro envelhecido
+        background = Color(0xFFF3E58A),
+        text = Color(0xFF2B2006),
+        secondary = Color(0xFF65490F),
+        accent = Color(0xFF7A2E00),
+        surface = Color(0xFFEBDB6E),
+        backgroundRes = R.drawable.reader_bg_gold
+    )
+    "ash_paper" -> ReaderThemeColors( // papel cinza com bordas quentes
+        background = Color(0xFFE6E1C8),
+        text = Color(0xFF2A2822),
+        secondary = Color(0xFF69625A),
+        accent = Color(0xFF8A4B2A),
+        surface = Color(0xFFDCD6B8),
+        backgroundRes = R.drawable.reader_bg_ash
+    )
+    "crimson_velvet" -> ReaderThemeColors( // vermelho escuro, texto claro
+        background = Color(0xFF4A0D14),
+        text = Color(0xFFFFF1E6),
+        secondary = Color(0xFFF0C8BE),
+        accent = Color(0xFFFFD27F),
+        surface = Color(0xFF7A1A22),
+        backgroundRes = R.drawable.reader_bg_crimson
+    )
+    "crumpled_white" -> ReaderThemeColors( // papel branco amassado
+        background = Color(0xFFF7F7F7),
+        text = Color(0xFF1F1F1F),
+        secondary = Color(0xFF626262),
+        accent = Color(0xFF2F5D8A),
+        surface = Color(0xFFE9E9E9),
+        backgroundRes = R.drawable.reader_bg_crumpled
+    )
     else -> ReaderThemeColors( // amethyst_night
         background = Color(0xFF17121F),
         text = Color(0xFFE8E0F0),
@@ -319,7 +362,12 @@ internal val READER_THEME_OPTIONS = listOf(
     "dark_obsidian" to "Dark Obsidian",
     "amethyst_night" to "Amethyst Night",
     "dawn_mist" to "Dawn Mist",
-    "forest_night" to "Forest Night"
+    "forest_night" to "Forest Night",
+    "parchment_stain" to "Pergaminho Manchado",
+    "golden_grunge" to "Ouro Antigo",
+    "ash_paper" to "Papel Cinzento",
+    "crimson_velvet" to "Carmesim",
+    "crumpled_white" to "Papel Amassado"
 )
 
 internal val READER_FONT_OPTIONS = listOf(
@@ -430,3 +478,25 @@ internal val THEME_GROUPS = listOf(
 )
 
 internal val THEME_OPTIONS = THEME_GROUPS.flatMap { it.second }
+
+
+/**
+ * Cor do texto escolhida pelo usuário, separada do tema. [argb] = 0 usa a cor do próprio tema.
+ * O texto secundário é derivado (mistura com o fundo) para continuar combinando.
+ */
+internal fun ReaderThemeColors.withTextColor(argb: Long): ReaderThemeColors {
+    if (argb == 0L) return this
+    val c = Color(argb.toInt())
+    return copy(text = c, secondary = lerp(c, background, 0.35f))
+}
+
+/** Fundo do leitor: a foto do tema (cortada para preencher) ou a cor lisa. [page] usa a cor de superfície. */
+@androidx.compose.runtime.Composable
+internal fun Modifier.readerBackground(theme: ReaderThemeColors, page: Boolean = false): Modifier {
+    val res = theme.backgroundRes
+    return if (res != null) {
+        this.paint(androidx.compose.ui.res.painterResource(res), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    } else {
+        this.background(if (page) theme.surface else theme.background)
+    }
+}

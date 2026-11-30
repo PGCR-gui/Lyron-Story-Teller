@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -125,7 +126,9 @@ internal data class CommentTarget(
     val chapterTitle: String? = null,
     val excerptStart: Int? = null,
     val excerptEnd: Int? = null,
-    val excerptText: String? = null
+    val excerptText: String? = null,
+    /** Comentário a destacar (vindo do toque numa notificação): a lista rola até ele. */
+    val focusCommentId: String? = null
 ) {
     val scope: String get() = when {
         excerptText != null -> "excerpt"
@@ -148,6 +151,12 @@ internal suspend fun fetchStoryComments(storyId: String): List<RemoteComment> =
             limit(1000)
         }
         .decodeList<RemoteComment>()
+
+/** Um comentário pela id (usado ao abrir uma notificação). */
+internal suspend fun fetchCommentById(commentId: String): RemoteComment? =
+    supabase.from(COMMENT_VIEW)
+        .select { filter { eq("id", commentId) } }
+        .decodeSingleOrNull<RemoteComment>()
 
 /** Trechos comentados de um capítulo (um item por trecho, com o total de comentários + respostas). */
 internal suspend fun fetchExcerptMarks(storyId: String, chapterIndex: Int): List<ExcerptMark> {
@@ -351,6 +360,19 @@ internal fun CommentsPanel(
         }
     }
     val repliesByParent = visible.filter { it.parentId != null }.groupBy { it.parentId }
+    val listState = rememberLazyListState()
+    var focusDone by remember(target) { mutableStateOf(false) }
+    LaunchedEffect(roots, target) {
+        val focusId = target.focusCommentId ?: return@LaunchedEffect
+        if (focusDone || roots.isEmpty()) return@LaunchedEffect
+        // Se o comentário é uma resposta, rola até o comentário raiz da conversa.
+        val rootId = comments.firstOrNull { it.id == focusId }?.let { it.parentId ?: it.id } ?: return@LaunchedEffect
+        val index = roots.indexOfFirst { it.id == rootId }
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            focusDone = true
+        }
+    }
 
     Column(modifier = modifier.imePadding().navigationBarsPadding()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
@@ -401,6 +423,7 @@ internal fun CommentsPanel(
                     modifier = Modifier.align(Alignment.Center).padding(24.dp)
                 )
                 else -> LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)

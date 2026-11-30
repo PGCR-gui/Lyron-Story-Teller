@@ -110,17 +110,21 @@ internal fun Text(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current
 ) {
-    val resolved = color.takeIfSpecified() ?: style.color.takeIfSpecified() ?: LocalContentColor.current
+    val inWood = LocalWoodPanel.current
+    val baseColor = color.takeIfSpecified() ?: style.color.takeIfSpecified() ?: LocalContentColor.current
+    val tintedColor = if (inWood) woodTone(baseColor) else color
+    val usedFont = if (inWood) StenaFamily else fontFamily
+    val resolved = if (inWood) tintedColor else baseColor
     val outlineOn = textOutlineState.value && resolved.alpha > 0.35f
     if (!outlineOn) {
         androidx.compose.material3.Text(
             text = text,
             modifier = modifier,
-            color = color,
+            color = tintedColor,
             fontSize = fontSize,
             fontStyle = fontStyle,
             fontWeight = fontWeight,
-            fontFamily = fontFamily,
+            fontFamily = usedFont,
             letterSpacing = letterSpacing,
             textDecoration = textDecoration,
             textAlign = textAlign,
@@ -150,11 +154,11 @@ internal fun Text(
                 )
             }
         },
-        color = color,
+        color = tintedColor,
         fontSize = fontSize,
         fontStyle = fontStyle,
         fontWeight = fontWeight,
-        fontFamily = fontFamily,
+        fontFamily = usedFont,
         letterSpacing = letterSpacing,
         textDecoration = textDecoration,
         textAlign = textAlign,

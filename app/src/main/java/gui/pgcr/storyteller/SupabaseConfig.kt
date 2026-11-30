@@ -143,6 +143,11 @@ suspend fun fetchPublicStories(limit: Int = 40): List<RemoteStory> {
         .take(limit)
 }
 
+suspend fun fetchRemoteStoryById(storyId: String): RemoteStory? =
+    supabase.from("stories")
+        .select { filter { eq("id", storyId) } }
+        .decodeSingleOrNull<RemoteStory>()
+
 suspend fun downloadStoryBytes(filePath: String): ByteArray {
     // file_path no banco: {userId}/{storyId}.lyr  → bucket story-files
     return supabase.storage.from("story-files").downloadAuthenticated(filePath)

@@ -418,7 +418,9 @@ internal fun loadAppSettings(context: Context): AppSettings {
             notifyFollowedAuthors = json.optBoolean("notifyFollowedAuthors", true),
             notifyCommentsOnStory = json.optBoolean("notifyCommentsOnStory", true),
             notifyRepliesToComments = json.optBoolean("notifyRepliesToComments", true),
-            textOutline = json.optBoolean("textOutline", true)
+            textOutline = json.optBoolean("textOutline", true),
+            shelfView = json.optBoolean("shelfView", false),
+            readerTextColor = json.optLong("readerTextColor", 0L)
         )
     }.getOrDefault(AppSettings())
 }
@@ -448,6 +450,8 @@ internal fun saveAppSettings(context: Context, settings: AppSettings) {
         .put("notifyCommentsOnStory", settings.notifyCommentsOnStory)
         .put("notifyRepliesToComments", settings.notifyRepliesToComments)
         .put("textOutline", settings.textOutline)
+        .put("shelfView", settings.shelfView)
+        .put("readerTextColor", settings.readerTextColor)
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .edit().putString(APP_SETTINGS_KEY, json.toString()).apply()
 }

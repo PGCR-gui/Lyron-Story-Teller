@@ -301,7 +301,11 @@ internal data class AppSettings(
     /** Avisar quando alguém responde a um comentário seu. */
     val notifyRepliesToComments: Boolean = true,
     /** Contorno fino (cor contrária à do texto) nos textos do app. Não vale para o leitor. */
-    val textOutline: Boolean = true
+    val textOutline: Boolean = true,
+    /** Mostra as histórias em estantes de madeira em Explorar (modo grade) e na Biblioteca. */
+    val shelfView: Boolean = false,
+    /** Cor do texto do leitor (ARGB); 0 = usa a cor do tema. */
+    val readerTextColor: Long = 0L
 )
 
 internal val STORY_GENRES = listOf(
@@ -338,7 +342,8 @@ internal val sampleStories = emptyList<Story>()
 internal enum class AppScreen {
     HOME, EXPLORE, LIBRARY, PROFILE, SETTINGS,
     SETTINGS_PROFILE, SETTINGS_APPEARANCE, SETTINGS_READER, SETTINGS_NOTIFICATIONS, SETTINGS_CONTENT, SETTINGS_BACKUP, SETTINGS_ABOUT,
-    DETAILS, REMOTE_DETAILS, STATS, READER, EDITOR, MANAGE_POSTED, AUTHOR_PROFILE, CREATE_ACCOUNT
+    DETAILS, REMOTE_DETAILS, STATS, READER, EDITOR, MANAGE_POSTED, AUTHOR_PROFILE, CREATE_ACCOUNT,
+    TEXT_EDITOR
 }
 
 internal data class StoryStats(

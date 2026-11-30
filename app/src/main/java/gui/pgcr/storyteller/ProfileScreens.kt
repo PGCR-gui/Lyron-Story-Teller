@@ -138,11 +138,14 @@ internal fun ProfileScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
+    // No modo estante o conteúdo passa por trás da top bar; respeita o inset para não ficar escondido.
+    val shelfTopPad = if (shelfViewState.value) shelfTopInsetState.value else 0.dp
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(horizontal = 24.dp)
+            .padding(top = 24.dp + shelfTopPad, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

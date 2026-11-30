@@ -26,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 
 private fun statusBadgeColor(status: String): Color = when (status) {
     STATUS_COMPLETE -> Color(0xFF1B5E3B)
@@ -138,17 +140,22 @@ internal fun OnlineExploreScreen(
         },
         modifier = Modifier.fillMaxSize()
     ) {
+    // Estante ligada (modo grade, com histórias): sem as bordas de cima e de baixo, a madeira vai de ponta a ponta.
+    val shelfLayout = shelfViewState.value && prefs.grid && all.isNotEmpty() && visible.isNotEmpty()
+    SideEffect { exploreShelfLayoutState.value = shelfLayout }
+    DisposableEffect(Unit) { onDispose { exploreShelfLayoutState.value = false } }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (shelfLayout) 0.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
+        item(key = "header") {
+            val header: @Composable ColumnScope.() -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Explorar", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Text("Explorar no Story Teller", color = PrimaryText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Toque numa história para ver os detalhes. Arraste a tela para baixo para atualizar.",
+                    "Histórias públicas hospedadas no Supabase. Toque numa história para ver os detalhes. Arraste a tela para baixo para atualizar.",
                     color = SecondaryText,
                     fontSize = 14.sp
                 )
@@ -160,8 +167,9 @@ internal fun OnlineExploreScreen(
                     )
                 }
             }
-        }
-        item {
+
+                if (!isLoggedIn || (CatalogStore.refreshing && !pulling && all.isNotEmpty())) {
+                    Column {
             if (!isLoggedIn) {
                 TextButton(onClick = onNeedLogin, contentPadding = PaddingValues(0.dp)) {
                     Text("Entrar para publicar", color = Accent)
@@ -172,9 +180,9 @@ internal fun OnlineExploreScreen(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Accent)
                 Text("Atualizando em segundo plano…", color = SecondaryText, fontSize = 11.sp)
             }
-        }
-        if (CatalogStore.hasChanges) {
-            item(key = "changes") {
+                    }
+                }
+                if (CatalogStore.hasChanges) {
                 val parts = buildList {
                     if (CatalogStore.newIds.isNotEmpty()) add(plural(CatalogStore.newIds.size, "nova", "novas"))
                     if (CatalogStore.updatedIds.isNotEmpty()) add(plural(CatalogStore.updatedIds.size, "atualizada", "atualizadas"))
@@ -194,10 +202,8 @@ internal fun OnlineExploreScreen(
                         TextButton(onClick = { CatalogStore.dismissChanges() }) { Text("OK", color = Accent) }
                     }
                 }
-            }
-        }
-        if (all.isNotEmpty()) {
-            item(key = "controls") {
+                }
+                if (all.isNotEmpty()) {
                 CatalogControls(
                     prefs = prefs,
                     onPrefs = { CatalogStore.setViewPrefs(context, it) },
@@ -205,20 +211,19 @@ internal fun OnlineExploreScreen(
                     filtersOpen = filtersOpen,
                     onToggleFilters = { filtersOpen = !filtersOpen }
                 )
-            }
-            if (filtersOpen) {
-                item(key = "filters") {
+                    if (filtersOpen) {
                     CatalogFilterPanel(options = options, filters = filters, onChange = { CatalogStore.updateFilters(it) })
-                }
-            }
-            item(key = "count") {
+                    }
                 Text(
                     if (filters.isEmpty) plural(all.size, "história", "histórias")
                     else "${visible.size} de ${plural(all.size, "história", "histórias")}",
                     color = SecondaryText,
                     fontSize = 12.sp
                 )
+                }
             }
+            if (shelfLayout) WoodInfoPanel(content = header)
+            else Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = header)
         }
         when {
             all.isEmpty() && CatalogStore.initialLoading -> item(key = "loading") {
@@ -248,6 +253,20 @@ internal fun OnlineExploreScreen(
                         Text("Limpar filtros", color = Accent)
                     }
                 }
+            }
+            shelfLayout -> {
+                shelfRows(
+                    visible.map { remote ->
+                        remote.toShelfEntry(
+                            badge = badgeFor(remote),
+                            isFavorite = remote.id != null && remote.id in favoriteRemoteIds,
+                            onClick = { onOpenDetails(remote) }
+                        )
+                    },
+                    "shelf"
+                )
+                // gap (14) + espaçador final (16): a madeira vai até o fim da tela (sem margem inferior no modo estante).
+                shelfFiller((visible.size + 2) / 3, trailing = 30.dp)
             }
             prefs.grid -> items(rows, key = { row -> "row:${row.first().id ?: row.first().title}" }) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -381,7 +400,7 @@ private fun FilterGroup(
         Text(title, color = PrimaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             shown.forEach { option ->
-                FilterChip(
+                WoodAwareFilterChip(
                     selected = selected.any { it.equals(option, ignoreCase = true) },
                     onClick = { onChange(selected.toggled(option)) },
                     label = { Text("$prefix$option", fontSize = 11.sp) }

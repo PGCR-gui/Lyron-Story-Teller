@@ -180,14 +180,60 @@ internal fun createNotificationChannels(context: Context) {
 internal fun notificationsAllowed(context: Context): Boolean =
     NotificationManagerCompat.from(context).areNotificationsEnabled()
 
+
+// ---------------------------------------------------------------------------
+// Destino do clique na notificação
+// ---------------------------------------------------------------------------
+
+/** Para onde o toque na notificação leva: comentário, história ou perfil do autor. */
+internal data class NotificationTarget(
+    val kind: String,
+    val storyId: String? = null,
+    val commentId: String? = null,
+    val ownerId: String? = null
+) {
+    fun writeTo(intent: Intent) {
+        intent.putExtra(EXTRA_NOTIF_KIND, kind)
+        storyId?.let { intent.putExtra(EXTRA_NOTIF_STORY, it) }
+        commentId?.let { intent.putExtra(EXTRA_NOTIF_COMMENT, it) }
+        ownerId?.let { intent.putExtra(EXTRA_NOTIF_OWNER, it) }
+    }
+
+    companion object {
+        fun from(intent: Intent?): NotificationTarget? {
+            val kind = intent?.getStringExtra(EXTRA_NOTIF_KIND) ?: return null
+            return NotificationTarget(
+                kind = kind,
+                storyId = intent.getStringExtra(EXTRA_NOTIF_STORY)?.takeIf { it.isNotBlank() },
+                commentId = intent.getStringExtra(EXTRA_NOTIF_COMMENT)?.takeIf { it.isNotBlank() },
+                ownerId = intent.getStringExtra(EXTRA_NOTIF_OWNER)?.takeIf { it.isNotBlank() }
+            )
+        }
+    }
+}
+
+private const val EXTRA_NOTIF_KIND = "notif_kind"
+private const val EXTRA_NOTIF_STORY = "notif_story_id"
+private const val EXTRA_NOTIF_COMMENT = "notif_comment_id"
+private const val EXTRA_NOTIF_OWNER = "notif_owner_id"
+
+/** Destino pendente (definido pela MainActivity; consumido pela tela principal quando ela está pronta). */
+internal val pendingNotificationTarget = mutableStateOf<NotificationTarget?>(null)
+
 @SuppressLint("MissingPermission")
-internal fun postNotification(context: Context, channel: String, key: String, title: String, text: String): Boolean {
+internal fun postNotification(
+    context: Context, channel: String, key: String, title: String, text: String,
+    target: NotificationTarget? = null
+): Boolean {
     if (!notificationsAllowed(context)) return false
     createNotificationChannels(context)
+    val openIntent = Intent(context, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    target?.writeTo(openIntent)
     val open = PendingIntent.getActivity(
         context,
         key.hashCode(),
-        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        openIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     val notification = NotificationCompat.Builder(context, channel)
@@ -243,7 +289,8 @@ internal suspend fun checkForNewContent(context: Context): Int {
                     val ok = postNotification(
                         context, CHANNEL_FAVORITES, "fav-$id",
                         "Novo capítulo em “${r.title}”",
-                        "${chaptersText(diff)} de ${r.author}. Abra o app para atualizar sua cópia."
+                        "${chaptersText(diff)} de ${r.author}. Abra o app para atualizar sua cópia.",
+                        NotificationTarget("favorite", storyId = id, ownerId = r.ownerId)
                     )
                     if (ok) sent++
                 }
@@ -263,19 +310,26 @@ internal suspend fun checkForNewContent(context: Context): Int {
             val baseline = baselines.optJSONObject(author.ownerId)
             if (baseline != null) {
                 val events = mutableListOf<String>()
+                val changedIds = mutableListOf<String>()
                 theirs.forEach { s ->
                     val id = s.id!!
                     if (!baseline.has(id)) {
                         events += "Nova história: “${s.title}”"
+                        changedIds += id
                     } else if (s.chapterCount > baseline.optInt(id, 0)) {
                         events += "“${s.title}”: ${chaptersText(s.chapterCount - baseline.optInt(id, 0))}"
+                        changedIds += id
                     }
                 }
                 if (events.isNotEmpty()) {
+                    val singleStoryId = changedIds.singleOrNull() // 1 história só -> abre ela; várias -> perfil do autor
                     val title = if (events.size == 1 && events[0].startsWith("Nova história"))
                         "${author.name} publicou uma história"
                     else "${author.name} tem novidades"
-                    val ok = postNotification(context, CHANNEL_AUTHORS, "author-${author.ownerId}", title, events.joinToString("\n"))
+                    val ok = postNotification(
+                        context, CHANNEL_AUTHORS, "author-${author.ownerId}", title, events.joinToString("\n"),
+                        NotificationTarget("author", storyId = singleStoryId, ownerId = author.ownerId)
+                    )
                     if (ok) sent++
                 }
             }
