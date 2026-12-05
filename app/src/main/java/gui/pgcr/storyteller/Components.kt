@@ -148,7 +148,7 @@ internal fun LyrPasswordDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(message, color = SecondaryText, fontSize = 14.sp)
-                OutlinedTextField(
+                AppTextField(
                     value = password,
                     onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -157,7 +157,7 @@ internal fun LyrPasswordDialog(
                     visualTransformation = PasswordVisualTransformation()
                 )
                 if (askConfirmation) {
-                    OutlinedTextField(
+                    AppTextField(
                         value = repeated,
                         onValueChange = { repeated = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -237,7 +237,7 @@ internal fun EditorField(
     placeholder: String,
     minLines: Int = 1
 ) {
-    OutlinedTextField(
+    AppTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
@@ -278,3 +278,59 @@ internal fun CuriositiesCard(title: String, text: String, modifier: Modifier = M
         }
     }
 }
+
+
+/**
+ * Campo de texto do app: a fonte digitada, o rótulo e o cursor seguem o tema (escuros em temas claros,
+ * claros em temas escuros), para nada ficar invisível dependendo do tema escolhido.
+ */
+@Composable
+internal fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    textStyle: androidx.compose.ui.text.TextStyle = LocalTextStyle.current.copy(color = PrimaryText),
+    label: @Composable (() -> Unit)? = null,
+    placeholder: @Composable (() -> Unit)? = null,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    prefix: @Composable (() -> Unit)? = null,
+    suffix: @Composable (() -> Unit)? = null,
+    supportingText: @Composable (() -> Unit)? = null,
+    isError: Boolean = false,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+    singleLine: Boolean = false,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    shape: androidx.compose.ui.graphics.Shape = OutlinedTextFieldDefaults.shape,
+    colors: TextFieldColors = appTextFieldColors()
+) {
+    OutlinedTextField(
+        value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled,
+        readOnly = readOnly, textStyle = textStyle, label = label, placeholder = placeholder,
+        leadingIcon = leadingIcon, trailingIcon = trailingIcon, prefix = prefix, suffix = suffix,
+        supportingText = supportingText, isError = isError, visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine,
+        maxLines = maxLines, minLines = minLines, shape = shape, colors = colors
+    )
+}
+
+@Composable
+internal fun appTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = PrimaryText,
+    unfocusedTextColor = PrimaryText,
+    disabledTextColor = PrimaryText.copy(alpha = 0.5f),
+    errorTextColor = PrimaryText,
+    cursorColor = Accent,
+    errorCursorColor = DangerColor,
+    focusedLabelColor = Accent,
+    unfocusedLabelColor = SecondaryText,
+    focusedPlaceholderColor = SecondaryText.copy(alpha = 0.75f),
+    unfocusedPlaceholderColor = SecondaryText.copy(alpha = 0.75f),
+    focusedBorderColor = Accent,
+    unfocusedBorderColor = SecondaryText.copy(alpha = 0.6f)
+)

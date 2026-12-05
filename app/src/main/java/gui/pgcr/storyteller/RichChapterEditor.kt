@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -88,6 +89,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -158,12 +160,62 @@ internal fun RichChapterEditor(
     var showFind by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf("") }
 
+    // Último corpo que o próprio editor entregou ao capítulo. Serve para distinguir uma mudança vinda
+    // de fora (ex.: importação de .txt) de um simples descompasso passageiro entre o campo e o capítulo.
+    val lastEmittedBody = remember(chapter.id) { arrayOf(chapter.body) }
+    // Rolagem guardada fora dos ramos if/else: nada a recria, então a posição não volta ao topo sozinha.
+    val editScroll = rememberScrollState()
+    val previewScroll = rememberScrollState()
+    val editorDensity = LocalDensity.current
+    var viewportPx by remember { mutableStateOf(0) }
+    val tapAnchor = remember { TapAnchor() }
+    var focusGuardTick by remember { mutableStateOf(0) }
+
     // Sincroniza quando o corpo muda de fora (ex.: importação de .txt)
     LaunchedEffect(chapter.id, chapter.body) {
-        if (fieldValue.text != chapter.body) {
-            fieldValue = TextFieldValue(chapter.toAnnotatedString())
+        if (chapter.body != lastEmittedBody[0] && fieldValue.text != chapter.body) {
+            lastEmittedBody[0] = chapter.body
+            val fresh = chapter.toAnnotatedString()
+            // Mantém o cursor onde estava (em vez de zerar para o início, o que puxava a tela ao topo).
+            fieldValue = TextFieldValue(
+                fresh,
+                TextRange(
+                    fieldValue.selection.start.coerceIn(0, fresh.length),
+                    fieldValue.selection.end.coerceIn(0, fresh.length)
+                )
+            )
             undoStack.clear()
             redoStack.clear()
+        }
+    }
+
+    // Rede de segurança contra "pulos" para o topo: se a rolagem despenca sem o dedo estar rolando e o
+    // cursor está bem longe do início, volta para onde estava.
+    LaunchedEffect(editScroll) {
+        var last = editScroll.value
+        snapshotFlow { editScroll.value }.collect { v ->
+            val guardActive = System.currentTimeMillis() - tapAnchor.time < 1_200L
+            val jumpedUp = last - v > 600 && !editScroll.isScrollInProgress && !guardActive &&
+                fieldValue.selection.start > 300
+            if (jumpedUp && v < editScroll.maxValue) {
+                editScroll.scrollTo(last)
+            } else {
+                last = v
+            }
+        }
+    }
+
+    // Ao tocar no texto para abrir o teclado, mantém o ponto tocado visível em vez de saltar para o topo.
+    LaunchedEffect(focusGuardTick) {
+        if (focusGuardTick == 0) return@LaunchedEffect
+        val stamp = tapAnchor.time
+        val end = System.currentTimeMillis() + 900L
+        val margin = with(editorDensity) { 96.dp.toPx() }
+        while (System.currentTimeMillis() < end && tapAnchor.time == stamp) {
+            withFrameNanos { }
+            val extra = (tapAnchor.y - (viewportPx - margin)).coerceAtLeast(0f)
+            val target = (tapAnchor.scroll + extra).toInt().coerceIn(0, editScroll.maxValue)
+            if (abs(editScroll.value - target) > 2) editScroll.scrollTo(target)
         }
     }
 
@@ -195,6 +247,7 @@ internal fun RichChapterEditor(
         val updatedImages = images ?: chapter.images.map { image ->
             image.copy(position = remapImagePosition(chapter.body, value.text, image.position))
         }
+        lastEmittedBody[0] = value.text
         onChapterChange(chapter.copy(
             body = value.text,
             spans = value.annotatedString.toRichSpans(),
@@ -399,7 +452,7 @@ internal fun RichChapterEditor(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(previewScroll)
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -410,14 +463,30 @@ internal fun RichChapterEditor(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .onSizeChanged { viewportPx = it.height }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull() ?: continue
+                                    if (change.pressed && !change.previousPressed) {
+                                        tapAnchor.scroll = editScroll.value
+                                        tapAnchor.y = change.position.y
+                                        tapAnchor.time = System.currentTimeMillis()
+                                    }
+                                }
+                            }
+                        }
+                        .verticalScroll(editScroll)
                         .padding(horizontal = 20.dp, vertical = 10.dp)
                 ) {
                     for (j in 0..imageCount) {
                         val a = bounds[j]
                         val b = bounds[j + 1]
-                        val isActive = activeSegment == j
                         val selection = fieldValue.selection
+                        // O trecho ativo vem do cursor real; assim o campo nunca recebe cursor "0" ao ganhar foco.
+                        val currentSegment = segmentForSelection(selection.start, selection.end) ?: activeSegment
+                        val isActive = currentSegment == j
                         val segmentValue = TextFieldValue(
                             annotatedString = fieldValue.annotatedString.subSequence(a, b),
                             selection = if (isActive) TextRange(
@@ -434,7 +503,10 @@ internal fun RichChapterEditor(
                             isFocusTarget = focusTarget == j,
                             focusTick = focusTick,
                             onFocusHandled = { focusTarget = -1 },
-                            onFocus = { activeSegment = j },
+                            onFocus = {
+                                activeSegment = j
+                                if (System.currentTimeMillis() - tapAnchor.time < 800L) focusGuardTick += 1
+                            },
                             onValueChange = { onSegmentEdit(j, it) }
                         )
                         if (j < imageCount) {
@@ -517,7 +589,7 @@ internal fun RichChapterEditor(
             onDismissRequest = { showFind = false },
             title = { Text("Buscar no capítulo") },
             text = {
-                OutlinedTextField(
+                AppTextField(
                     value = findQuery,
                     onValueChange = { findQuery = it },
                     label = { Text("Texto") },
@@ -539,6 +611,13 @@ internal fun RichChapterEditor(
             textContentColor = SecondaryText
         )
     }
+}
+
+/** Último toque na área de edição: rolagem, posição vertical e instante (para manter o ponto tocado visível). */
+internal class TapAnchor {
+    var scroll: Int = 0
+    var y: Float = 0f
+    var time: Long = 0L
 }
 
 @Composable

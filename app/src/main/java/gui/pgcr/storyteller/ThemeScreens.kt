@@ -374,7 +374,7 @@ internal fun ColorPickerDialog(
                     valueRange = 0f..1f,
                     colors = sliderColors
                 )
-                OutlinedTextField(
+                AppTextField(
                     value = hex,
                     onValueChange = { raw ->
                         val cleaned = raw.removePrefix("#").filter { it.isLetterOrDigit() }.take(6).uppercase()

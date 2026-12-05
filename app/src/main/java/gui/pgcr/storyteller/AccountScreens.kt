@@ -86,7 +86,7 @@ internal fun CreateAccountScreen(
             fontSize = 13.sp,
             textAlign = TextAlign.Center
         )
-        OutlinedTextField(
+        AppTextField(
             value = username,
             onValueChange = { username = normalizeUsername(it) },
             modifier = Modifier.fillMaxWidth(),
@@ -108,7 +108,7 @@ internal fun CreateAccountScreen(
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
         )
-        OutlinedTextField(
+        AppTextField(
             value = nickname,
             onValueChange = { nickname = it.take(30) },
             modifier = Modifier.fillMaxWidth(),
@@ -116,7 +116,7 @@ internal fun CreateAccountScreen(
             singleLine = true,
             supportingText = { Text("Como você aparece para os outros. Pode mudar depois no perfil.") }
         )
-        OutlinedTextField(
+        AppTextField(
             value = email,
             onValueChange = { email = it },
             modifier = Modifier.fillMaxWidth(),
@@ -124,7 +124,7 @@ internal fun CreateAccountScreen(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
         )
-        OutlinedTextField(
+        AppTextField(
             value = password,
             onValueChange = { password = it },
             modifier = Modifier.fillMaxWidth(),
@@ -133,7 +133,7 @@ internal fun CreateAccountScreen(
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
         )
-        OutlinedTextField(
+        AppTextField(
             value = confirm,
             onValueChange = { confirm = it },
             modifier = Modifier.fillMaxWidth(),

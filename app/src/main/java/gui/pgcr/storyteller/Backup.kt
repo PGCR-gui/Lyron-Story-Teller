@@ -316,13 +316,13 @@ internal fun SettingsBackupScreen(
                 }
             }
             if (selectedStories.isNotEmpty()) {
-                OutlinedTextField(
+                AppTextField(
                     value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Senha das histórias (mín. $LYR_MIN_PASSWORD_LENGTH caracteres)") },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
-                OutlinedTextField(
+                AppTextField(
                     value = password2, onValueChange = { password2 = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Repita a senha") },
                     visualTransformation = PasswordVisualTransformation(),
@@ -409,7 +409,7 @@ private fun RestoreDialog(manifest: BackupManifest, onDismiss: () -> Unit, onRes
                     BackupCheck(st.title.ifBlank { "(sem título)" }, st.id in chosen) { on -> if (on) chosen.add(st.id) else chosen.remove(st.id) }
                 }
                 if (chosen.isNotEmpty()) {
-                    OutlinedTextField(
+                    AppTextField(
                         value = password, onValueChange = { password = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Senha das histórias") }, visualTransformation = PasswordVisualTransformation()
                     )

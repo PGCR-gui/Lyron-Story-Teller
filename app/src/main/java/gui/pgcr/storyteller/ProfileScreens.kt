@@ -100,6 +100,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -133,8 +135,29 @@ internal fun ProfileScreen(
     onCreateAccount: () -> Unit,
     onLogout: () -> Unit,
     authBusy: Boolean,
-    onManagePosted: () -> Unit = {}
+    onManagePosted: () -> Unit = {},
+    onManageComments: () -> Unit = {},
+    onOpenTools: () -> Unit = {}
 ) {
+    // Modo estante: perfil com placas e tábuas de madeira (mesmas texturas de Explorar/Biblioteca).
+    if (shelfViewState.value) {
+        ShelfProfileBody(
+            profile = profile,
+            isLoggedIn = isLoggedIn,
+            authEmail = authEmail,
+            writtenCount = writtenCount,
+            favoriteCount = favoriteCount,
+            onOpenSettings = onOpenSettings,
+            onLogin = onLogin,
+            onCreateAccount = onCreateAccount,
+            onLogout = onLogout,
+            authBusy = authBusy,
+            onManagePosted = onManagePosted,
+            onManageComments = onManageComments,
+            onOpenTools = onOpenTools
+        )
+        return
+    }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
@@ -159,14 +182,14 @@ internal fun ProfileScreen(
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
             )
-            OutlinedTextField(
+            AppTextField(
                 value = email,
                 onValueChange = { email = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("E-mail") },
                 singleLine = true
             )
-            OutlinedTextField(
+            AppTextField(
                 value = password,
                 onValueChange = { password = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -251,11 +274,166 @@ internal fun ProfileScreen(
             OutlinedButton(onClick = onManagePosted, modifier = Modifier.fillMaxWidth()) {
                 Text("📚  Gerenciar histórias postadas", color = Accent)
             }
+            OutlinedButton(onClick = onManageComments, modifier = Modifier.fillMaxWidth()) {
+                Text("💬  Gerenciar comentários", color = Accent)
+            }
+        }
+        OutlinedButton(onClick = onOpenTools, modifier = Modifier.fillMaxWidth()) {
+            Text("🧰  Oficina e passatempos", color = Accent)
         }
         OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
             Text("⚙  Perfil e configurações", color = Accent)
         }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** Perfil no modo estante: informações em placas escuras, ações em tábuas claras, campos na placa de busca. */
+@Composable
+private fun ShelfProfileBody(
+    profile: UserProfile,
+    isLoggedIn: Boolean,
+    authEmail: String,
+    writtenCount: Int,
+    favoriteCount: Int,
+    onOpenSettings: () -> Unit,
+    onLogin: (email: String, password: String) -> Unit,
+    onCreateAccount: () -> Unit,
+    onLogout: () -> Unit,
+    authBusy: Boolean,
+    onManagePosted: () -> Unit,
+    onManageComments: () -> Unit,
+    onOpenTools: () -> Unit
+) {
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val avatarShape = RoundedCornerShape(50)
+
+    // LocalWoodPanel: o Text do app usa a Stena e tons claros, que combinam com a madeira.
+    CompositionLocalProvider(LocalWoodPanel provides true) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(top = 16.dp + shelfTopInsetState.value, bottom = 96.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (!isLoggedIn) {
+                WoodPlaqueCard(Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Conta Lyron", color = PrimaryText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Entre para publicar histórias online e sincronizar seu catálogo.",
+                            color = SecondaryText,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        SearchPlaqueField(
+                            value = email,
+                            onValueChange = { email = it },
+                            placeholder = "E-mail",
+                            keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email)
+                        )
+                        SearchPlaqueField(
+                            value = password,
+                            onValueChange = { password = it },
+                            placeholder = "Senha (mín. $AUTH_MIN_PASSWORD)",
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
+                        )
+                        WoodBoardButton(
+                            text = if (authBusy) "Aguarde…" else "Entrar",
+                            onClick = { onLogin(email.trim(), password) },
+                            enabled = !authBusy && email.contains("@") && password.length >= AUTH_MIN_PASSWORD
+                        )
+                        WoodBoardButton(text = "Não tenho conta", onClick = onCreateAccount, enabled = !authBusy)
+                    }
+                }
+            } else {
+                WoodPlaqueCard(Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Logado como", color = SecondaryText, fontSize = 12.sp)
+                        Text(
+                            authEmail.ifBlank { "conta online" },
+                            color = PlaqueInk,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        WoodBoardButton(text = "Sair da conta", onClick = onLogout, danger = true)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .size(112.dp)
+                    .shadow(10.dp, avatarShape)
+                    .clip(avatarShape)
+                    .border(3.dp, Color(0xFF5A3418), avatarShape)
+                    .background(SurfaceAlt, avatarShape)
+                    .clickable { onOpenSettings() },
+                contentAlignment = Alignment.Center
+            ) {
+                if (profile.photoUri != null) {
+                    StoredImage(profile.photoUri, Modifier.fillMaxSize(), ContentScale.Crop, maxDimension = 512)
+                } else {
+                    Text(
+                        (profile.nickname.ifBlank { profile.fullName }.ifBlank { "?" }).take(1).uppercase(),
+                        color = PrimaryText,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Text(profile.authorName, color = PrimaryText, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            if (profile.username.isNotBlank()) {
+                Text("@${profile.username}", color = PlaqueInk, fontSize = 15.sp)
+            } else if (isLoggedIn) {
+                Text(
+                    "Escolha seu nome de usuário em Perfil e configurações.",
+                    color = SecondaryText,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            WoodPlaqueCard(Modifier.fillMaxWidth()) {
+                Text("Nome de autor atual", color = SecondaryText, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(profile.authorName, color = PlaqueInk, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                WoodPlaqueCard(Modifier.weight(1f), contentPadding = PaddingValues(16.dp)) {
+                    Text("Escritas", color = SecondaryText, fontSize = 12.sp)
+                    Text("$writtenCount", color = PlaqueInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
+                WoodPlaqueCard(Modifier.weight(1f), contentPadding = PaddingValues(16.dp)) {
+                    Text("Favoritas", color = SecondaryText, fontSize = 12.sp)
+                    Text("$favoriteCount", color = PlaqueInk, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+            if (isLoggedIn) {
+                WoodBoardButton(text = "Gerenciar histórias postadas", onClick = onManagePosted, icon = "📚")
+                WoodBoardButton(text = "Gerenciar comentários", onClick = onManageComments, icon = "💬")
+            }
+            WoodBoardButton(text = "Oficina e passatempos", onClick = onOpenTools, icon = "🧰")
+            WoodBoardButton(text = "Perfil e configurações", onClick = onOpenSettings, icon = "⚙")
+        }
     }
 }
 

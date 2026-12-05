@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,8 +64,11 @@ internal const val QUOTE_MARK_SP = 40f
 /** Um pedaço do capítulo mostrado na tela. [bodyStart] é a posição de [text] no corpo do capítulo. */
 internal data class ReaderBlock(val text: String, val bodyStart: Int, val isQuote: Boolean)
 
-/** Uma página do modo paginado: lista de blocos (texto normal e citações). */
-internal data class ReaderPage(val blocks: List<ReaderBlock>) {
+/** Uma página do modo paginado: blocos de texto e, quando necessário, imagens em páginas próprias. */
+internal data class ReaderPage(
+    val blocks: List<ReaderBlock>,
+    val images: List<ChapterImage> = emptyList()
+) {
     val plain: String get() = blocks.joinToString("\n") { it.text }
 }
 
@@ -511,6 +515,22 @@ internal fun ReaderPageBlocks(
                 )
             }
         }
+        page.images.forEach { image ->
+            Column(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StoredImage(
+                    image.uri,
+                    Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(10.dp)),
+                    androidx.compose.ui.layout.ContentScale.Fit,
+                    maxDimension = 1800
+                )
+                if (image.caption.isNotBlank()) {
+                    Text(image.caption, color = theme.secondary, fontSize = 12.sp, fontFamily = fontFamily)
+                }
+            }
+        }
     }
 }
 
@@ -526,7 +546,8 @@ internal fun ReaderContinuousBlocks(
     pageMarginDp: Float,
     showGutter: Boolean,
     onLongPressOffset: ((Int) -> Unit)?,
-    onMarkClick: (ExcerptMark) -> Unit
+    onMarkClick: (ExcerptMark) -> Unit,
+    bodyOffset: Int = 0
 ) {
     val body = chapter.body
     val annotated = remember(chapter) { chapter.toAnnotatedString() }
@@ -538,7 +559,7 @@ internal fun ReaderContinuousBlocks(
             if (p.isQuote) {
                 Box(Modifier.padding(vertical = 6.dp)) {
                     ReaderQuoteBox(
-                        text = annotated.subSequence(p.innerStart, p.innerEnd), bodyStart = p.innerStart, marks = marks,
+                        text = annotated.subSequence(p.innerStart, p.innerEnd), bodyStart = bodyOffset + p.innerStart, marks = marks,
                         theme = theme, fontSize = fontSize, lineHeightMult = lineHeightMult, fontFamily = fontFamily,
                         onLongPressOffset = onLongPressOffset, onMarkClick = onMarkClick
                     )
@@ -551,7 +572,7 @@ internal fun ReaderContinuousBlocks(
                 val end = paragraphs[j].end
                 if (end > start || j > i) {
                     ReaderTextChunk(
-                        text = annotated.subSequence(start, end), bodyStart = start, marks = marks, theme = theme,
+                        text = annotated.subSequence(start, end), bodyStart = bodyOffset + start, marks = marks, theme = theme,
                         fontSize = fontSize, lineHeightMult = lineHeightMult, fontFamily = fontFamily,
                         pageMarginDp = pageMarginDp, showGutter = showGutter,
                         onLongPressOffset = onLongPressOffset, onMarkClick = onMarkClick

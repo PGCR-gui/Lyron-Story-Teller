@@ -127,12 +127,19 @@ internal fun retainImageReadPermission(context: Context, uri: Uri): Boolean {
     }.isSuccess
 }
 
+private fun openStoredImageStream(context: Context, uri: Uri): InputStream? {
+    if (uri.scheme.equals("file", ignoreCase = true)) {
+        val path = uri.path ?: return null
+        return File(path).takeIf { it.isFile }?.inputStream()
+    }
+    return context.contentResolver.openInputStream(uri)
+}
+
 internal fun decodeStoredImage(context: Context, uriString: String, maxDimension: Int = 1600): Bitmap? {
     return try {
         val uri = Uri.parse(uriString)
-        val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        val boundsStream = resolver.openInputStream(uri) ?: return null
+        val boundsStream = openStoredImageStream(context, uri) ?: return null
         boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sampleSize = 1
@@ -143,7 +150,7 @@ internal fun decodeStoredImage(context: Context, uriString: String, maxDimension
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        openStoredImageStream(context, uri)?.use { BitmapFactory.decodeStream(it, null, options) }
     } catch (_: Exception) {
         null
     }

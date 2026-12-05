@@ -305,7 +305,9 @@ internal data class AppSettings(
     /** Mostra as histórias em estantes de madeira em Explorar (modo grade) e na Biblioteca. */
     val shelfView: Boolean = false,
     /** Cor do texto do leitor (ARGB); 0 = usa a cor do tema. */
-    val readerTextColor: Long = 0L
+    val readerTextColor: Long = 0L,
+    /** Animação de abrir a capa do livro ao iniciar a leitura (Continuar, Ler e escolher capítulo). */
+    val bookOpenAnimation: Boolean = true
 )
 
 internal val STORY_GENRES = listOf(
@@ -342,8 +344,10 @@ internal val sampleStories = emptyList<Story>()
 internal enum class AppScreen {
     HOME, EXPLORE, LIBRARY, PROFILE, SETTINGS,
     SETTINGS_PROFILE, SETTINGS_APPEARANCE, SETTINGS_READER, SETTINGS_NOTIFICATIONS, SETTINGS_CONTENT, SETTINGS_BACKUP, SETTINGS_ABOUT,
-    DETAILS, REMOTE_DETAILS, STATS, READER, EDITOR, MANAGE_POSTED, AUTHOR_PROFILE, CREATE_ACCOUNT,
-    TEXT_EDITOR
+    DETAILS, REMOTE_DETAILS, STATS, READER, EDITOR, MANAGE_POSTED, MANAGE_COMMENTS, AUTHOR_PROFILE, CREATE_ACCOUNT,
+    TEXT_EDITOR,
+    /** Oficina: ferramentas (editar .txt) e passatempos (minigame de palavras). Aberta a partir do Perfil. */
+    TOOLS, WORD_GAME, CROSSWORD, WORD_SEARCH, HANGMAN
 }
 
 internal data class StoryStats(
@@ -358,3 +362,18 @@ internal data class ReadingProgress(
     val pageIndex: Int = 0,
     val updatedAt: Long = 0L
 )
+
+
+/**
+ * Cópia da história só com os capítulos publicáveis: capítulos em rascunho ficam de fora e as escolhas
+ * que levavam a eles são removidas (senão o leitor cairia num capítulo que não existe online).
+ */
+internal fun Story.withoutDrafts(): Story {
+    val draftIds = chapters.filter { it.isDraft }.map { it.id }.toSet()
+    if (draftIds.isEmpty()) return this
+    return copy(
+        chapters = chapters.filter { !it.isDraft }.map { ch ->
+            if (ch.choices.any { it.nextChapterId in draftIds }) ch.copy(choices = ch.choices.filter { it.nextChapterId !in draftIds }) else ch
+        }
+    )
+}

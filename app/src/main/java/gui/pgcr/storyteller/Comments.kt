@@ -484,7 +484,7 @@ internal fun CommentsPanel(
                     }
                 }
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    AppTextField(
                         value = draft,
                         onValueChange = { if (it.length <= MAX_COMMENT_LENGTH) draft = it },
                         modifier = Modifier.weight(1f),

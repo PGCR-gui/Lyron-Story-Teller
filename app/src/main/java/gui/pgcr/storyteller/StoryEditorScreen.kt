@@ -117,6 +117,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import gui.pgcr.storyteller.ui.theme.MyComposeApplicationTheme
 import io.github.jan.supabase.auth.status.SessionStatus
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,7 +133,10 @@ internal fun StoryEditorScreen(
     saveTrigger: Int,
     onChapterSelect: (Int?) -> Unit,
     onCancel: () -> Unit,
-    onSave: (Story) -> Unit
+    onSave: (Story) -> Unit,
+    /** Grava a história no aparelho sem sair da tela atual (botão Salvar do editor de capítulo). */
+    onPersist: (story: Story, silent: Boolean) -> Unit = { _, _ -> },
+    onToast: (String) -> Unit = {}
 ) {
     var title by remember(initialStory) { mutableStateOf(initialStory?.title.orEmpty()) }
     var author by remember(initialStory) {
@@ -205,14 +211,52 @@ internal fun StoryEditorScreen(
         rating = "Livre", chapters = listOf(blankChapter), tags = emptyList(),
         classifications = emptyList(), status = STATUS_IN_PROGRESS, editable = true, id = draftStoryId
     )
-    val hasUnsavedChanges = activeChapterIndex == null &&
-        (if (initialStory == null) draftStory != emptyStory else draftStory != initialStory)
+    // Último estado gravado sem sair da tela (Salvar do capítulo / salvamento automático).
+    var lastPersisted by remember { mutableStateOf<Story?>(null) }
+    var lastPersistedAt by remember { mutableStateOf<Long?>(null) }
+    // Compara só o conteúdo: lastUpdated (relógio, muda a cada recomposição) e os dados de vínculo online
+    // não fazem parte da edição. Antes disso o aviso ficava sempre em "Não salvo".
+    val draftKey = draftStory.contentKey()
+    val isDirty = draftKey != (lastPersisted ?: initialStory ?: emptyStory).contentKey()
+    val hasUnsavedChanges = activeChapterIndex == null && isDirty
     // Estes totais e o aviso "Não salvo" só aparecem no formulário da história; com um capítulo
     // aberto, recalculá-los a cada tecla só gastava memória e CPU à toa.
     val formVisible = activeChapterIndex == null
     val totalWords = if (formVisible) chapters.sumOf { countWords(it.body) } else 0
     val totalCharacters = if (formVisible) chapters.sumOf { it.body.length } else 0
     val activeChapter = activeChapterIndex?.let { chapters.getOrNull(it) }
+
+    /** Grava a história sem fechar o editor. [silent] = salvamento automático (sem aviso na tela). */
+    fun persistNow(silent: Boolean) {
+        if (title.isBlank()) {
+            if (!silent) onToast("Informe o título da história (na tela anterior) para salvar.")
+            return
+        }
+        if (!silent || isDirty) {
+            onPersist(draftStory, silent)
+            lastPersisted = draftStory
+            lastPersistedAt = System.currentTimeMillis()
+        }
+    }
+
+    // Salvamento automático: com um capítulo aberto, grava ~15 s depois da última alteração
+    // (cada tecla reinicia a contagem) e também quando o app vai para segundo plano.
+    LaunchedEffect(draftKey, activeChapterIndex) {
+        if (activeChapterIndex != null && isDirty && title.isNotBlank()) {
+            delay(15_000)
+            persistNow(silent = true)
+        }
+    }
+    val latestPersist by rememberUpdatedState(newValue = { persistNow(silent = true) })
+    val lifecycleContext = LocalContext.current
+    DisposableEffect(lifecycleContext) {
+        val owner = lifecycleContext.findLifecycleOwner()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && activeChapterIndex != null) latestPersist()
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
 
     fun trySaveStory() {
         error = when {
@@ -252,6 +296,9 @@ internal fun StoryEditorScreen(
             lastUpdated = initialStory?.lastUpdated ?: System.currentTimeMillis(),
             isChoiceStory = chapters.any { it.choices.isNotEmpty() || it.isEnding },
             onDone = { onChapterSelect(null) },
+            onSave = { persistNow(silent = false) },
+            isDirty = isDirty,
+            savedAtMillis = lastPersistedAt,
             onChapterChange = { updated ->
                 val index = chapters.indexOfFirst { it.id == chapterId }
                 if (index >= 0) chapters[index] = updated
@@ -355,7 +402,7 @@ internal fun StoryEditorScreen(
                 color = SecondaryText,
                 fontSize = 12.sp
             )
-            OutlinedTextField(
+            AppTextField(
                 value = contentWarnings,
                 onValueChange = { contentWarnings = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -375,7 +422,7 @@ internal fun StoryEditorScreen(
                 color = SecondaryText,
                 fontSize = 12.sp
             )
-            OutlinedTextField(
+            AppTextField(
                 value = curiosities,
                 onValueChange = { curiosities = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -491,7 +538,7 @@ internal fun StoryEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedTextField(
+                AppTextField(
                     value = newTagText,
                     onValueChange = { newTagText = it },
                     modifier = Modifier.weight(1f),
@@ -758,3 +805,8 @@ internal fun StoryEditorScreen(
         )
     }
 }
+
+
+/** Versão da história sem campos que mudam sozinhos ou vêm de fora da edição, usada só para detectar alterações. */
+private fun Story.contentKey(): Story =
+    copy(lastUpdated = 0L, remoteId = null, remoteUpdatedAt = null, remoteOwnerId = null, editable = true)

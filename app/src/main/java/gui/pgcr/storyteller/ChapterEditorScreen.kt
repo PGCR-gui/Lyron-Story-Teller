@@ -131,6 +131,9 @@ internal fun ChapterEditorScreen(
     lastUpdated: Long,
     isChoiceStory: Boolean,
     onDone: () -> Unit,
+    onSave: () -> Unit,
+    isDirty: Boolean = false,
+    savedAtMillis: Long? = null,
     onChapterChange: (Chapter) -> Unit,
     onAddChoice: () -> Unit,
     onChangeChoice: (Int, StoryChoice) -> Unit,
@@ -266,15 +269,25 @@ internal fun ChapterEditorScreen(
                         )
                     }
                 }
-                TextButton(onClick = onDone) {
-                    Text("Salvar", color = Accent, fontWeight = FontWeight.SemiBold)
+                // Salvar só grava o capítulo; a tela do editor continua aberta (a seta ← é que sai).
+                TextButton(onClick = onSave) {
+                    Text(if (isDirty) "Salvar •" else "Salvar", color = Accent, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
         // Linha discreta: data da última edição + contagem de palavras em tempo real
+        val readMinutes = (words + 199) / 200
+        val saveStatus = when {
+            isDirty -> "não salvo"
+            savedAtMillis != null ->
+                "salvo às " + java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(savedAtMillis))
+            else -> ""
+        }
         Text(
-            metaLine,
-            color = SecondaryText, fontSize = 11.sp, textAlign = TextAlign.Center,
+            metaLine +
+                (if (words > 0) "  |  ~$readMinutes min de leitura" else "") +
+                (if (saveStatus.isNotEmpty()) "  |  $saveStatus" else ""),
+            color = if (isDirty) WarnColor else SecondaryText, fontSize = 11.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)
         )
         if (errorText.isNotBlank()) {
@@ -318,7 +331,7 @@ internal fun ChapterEditorScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text("Configurações do capítulo", color = PrimaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
+                AppTextField(
                     value = chapter.title,
                     onValueChange = { change(chapter.copy(title = it)) },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Título do capítulo") }, singleLine = true
@@ -505,7 +518,7 @@ internal fun ChoiceEditor(
 ) {
     var menuExpanded by remember(choice.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(Background, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
+        AppTextField(
             value = choice.text,
             onValueChange = { onChange(choice.copy(text = it)) },
             modifier = Modifier.fillMaxWidth(),

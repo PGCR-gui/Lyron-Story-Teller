@@ -1,0 +1,153 @@
+package gui.pgcr.storyteller
+
+import android.graphics.Bitmap
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * Animação de abrir o livro ao entrar no leitor: a capa da história cobre a tela inteira e gira em torno da
+ * borda esquerda (a lombada), como a capa de um livro sendo aberta, revelando a primeira página (o leitor, que
+ * já está montado por baixo). Chama [onFinished] quando termina, para quem usa remover o overlay.
+ */
+@Composable
+internal fun BookOpenOverlay(story: Story, onFinished: () -> Unit) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val finished by rememberUpdatedState(onFinished)
+    var loaded by remember(story.id) { mutableStateOf(false) }
+    val bitmap by produceState<Bitmap?>(initialValue = null, story.coverImageUri) {
+        val uri = story.coverImageUri
+        value = if (uri.isNullOrBlank()) null else withContext(Dispatchers.IO) { decodeStoredImage(context, uri, 1280) }
+        loaded = true
+    }
+    val progress = remember(story.id) { Animatable(0f) }
+
+    LaunchedEffect(loaded) {
+        if (!loaded) return@LaunchedEffect
+        // Quem desligou as animações do sistema não vê a capa girar: o leitor aparece direto.
+        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        if (scale == 0f) {
+            finished()
+            return@LaunchedEffect
+        }
+        delay(200) // a capa fica parada um instante, "fechada", antes de abrir
+        progress.animateTo(1f, tween(durationMillis = 1050, easing = CubicBezierEasing(0.45f, 0f, 0.25f, 1f)))
+        finished()
+    }
+
+    val p = progress.value
+    // 100° em vez de 90°: com a perspectiva, a capa some de vez pela esquerda antes do fim.
+    val angle = 100f * p
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            // Enquanto a capa abre, toques não passam para o leitor por baixo.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                }
+            }
+    ) {
+        // Sombra que a capa projeta no miolo e some conforme ela se afasta.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.55f * (1f - p)), Color.Transparent)))
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                    rotationY = -angle
+                    cameraDistance = 16f * density
+                }
+                .clipToBounds()
+        ) {
+            val cover = bitmap
+            if (cover != null) {
+                Image(
+                    bitmap = cover.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                // Capa sem imagem (ou ainda carregando): papelão com o título.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color(0xFFC49A5A), Color(0xFF8A6A3A)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        story.title,
+                        color = Color(0xFF2B1B0C),
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 36.dp)
+                    )
+                }
+            }
+            // Dobra da lombada, na esquerda.
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(28.dp)
+                    .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent)))
+            )
+            // Brilho fino logo depois da dobra.
+            Box(
+                Modifier
+                    .padding(start = 28.dp)
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(1.dp)
+                    .background(Color.White.copy(alpha = 0.18f))
+            )
+            // A capa escurece ao virar, porque deixa de receber a luz de frente.
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f * p)))
+        }
+    }
+}

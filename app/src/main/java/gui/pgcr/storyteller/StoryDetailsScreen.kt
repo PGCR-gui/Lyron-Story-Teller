@@ -137,6 +137,7 @@ internal fun StoryDetailsScreen(
     canEdit: Boolean,
     onEditClick: () -> Unit,
     onExportClick: () -> Unit,
+    onExportEpubClick: () -> Unit = {},
     canPublishOnline: Boolean = false,
     onPublishOnline: () -> Unit = {},
     canDelete: Boolean = false,
@@ -389,6 +390,9 @@ internal fun StoryDetailsScreen(
             }
             OutlinedButton(onClick = onExportClick, enabled = !transferBusy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (transferBusy) "Preparando arquivo…" else "Exportar história .lyr (com fotos)", color = Accent)
+            }
+            OutlinedButton(onClick = onExportEpubClick, enabled = !transferBusy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (transferBusy) "Preparando arquivo…" else "Exportar como EPUB", color = Accent)
             }
             if (canPublishOnline) {
                 Button(

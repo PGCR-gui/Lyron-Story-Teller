@@ -127,10 +127,48 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
+private fun ChapterInlineImage(image: ChapterImage, theme: ReaderThemeColors, fontFamily: FontFamily) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = theme.surface),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            StoredImage(
+                image.uri,
+                Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(8.dp)),
+                ContentScale.Fit,
+                maxDimension = 1800
+            )
+            if (image.caption.isNotBlank()) {
+                Text(image.caption, color = theme.secondary, fontSize = 12.sp, fontFamily = fontFamily)
+            }
+        }
+    }
+}
+
+private fun chapterTextSlice(chapter: Chapter, start: Int, end: Int): Chapter {
+    val safeStart = start.coerceIn(0, chapter.body.length)
+    val safeEnd = end.coerceIn(safeStart, chapter.body.length)
+    val slice = chapter.body.substring(safeStart, safeEnd)
+    val spans = chapter.spans.mapNotNull { span ->
+        val from = maxOf(span.start, safeStart)
+        val to = minOf(span.end, safeEnd)
+        if (from < to) span.copy(start = from - safeStart, end = to - safeStart) else null
+    }
+    val paragraphs = chapter.paragraphs.mapNotNull { paragraph ->
+        val from = maxOf(paragraph.start, safeStart)
+        val to = minOf(paragraph.end, safeEnd)
+        if (from < to) paragraph.copy(start = from - safeStart, end = to - safeStart) else null
+    }
+    return chapter.copy(body = slice, spans = spans, paragraphs = paragraphs, images = emptyList())
+}
+
+@Composable
 internal fun ChapterBodyContent(chapter: Chapter, fontSize: Float) {
     val annotated = chapter.toAnnotatedString()
     val images = chapter.images.sortedBy { it.position }
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         var cursor = 0
         images.forEach { image ->
             val position = image.position.coerceIn(cursor, chapter.body.length)
@@ -138,7 +176,7 @@ internal fun ChapterBodyContent(chapter: Chapter, fontSize: Float) {
                 Text(
                     annotated.subSequence(cursor, position),
                     color = PrimaryText, fontSize = fontSize.sp,
-                    lineHeight = (fontSize * 1.7f).sp
+                    lineHeight = (fontSize * 1.45f).sp
                 )
             }
             StoredImage(
@@ -152,7 +190,7 @@ internal fun ChapterBodyContent(chapter: Chapter, fontSize: Float) {
             Text(
                 annotated.subSequence(cursor, chapter.body.length),
                 color = PrimaryText, fontSize = fontSize.sp,
-                lineHeight = (fontSize * 1.7f).sp
+                lineHeight = (fontSize * 1.45f).sp
             )
         }
     }
@@ -218,8 +256,8 @@ internal fun ReaderScreen(
     val quoteHorizontalPx = with(density) { (QUOTE_PAD_H_DP * 2).dp.toPx() }
     val quoteVerticalPx = with(density) { (QUOTE_PAD_V_DP * 2).dp.toPx() }
     val gutterDp = if (commentsEnabled) readerGutterDp(pageMarginDp) else 0f
-    val pages: List<ReaderPage> = remember(chapter.body, fontSize, readerMode, readerFontFamily, pageContainerSize, lineHeightMult, pageMarginDp) {
-        if (readerMode != "paginated") {
+    val pages: List<ReaderPage> = remember(chapter.body, chapter.images, fontSize, readerMode, readerFontFamily, pageContainerSize, lineHeightMult, pageMarginDp) {
+        val textPages = if (readerMode != "paginated") {
             listOf(ReaderPage(listOf(ReaderBlock(chapter.body, 0, false))))
         } else if (pageContainerSize.width <= 0 || pageContainerSize.height <= 0) {
             paginateTextFallback(chapter.body, charsPerPage = (420 * (18f / fontSize)).toInt().coerceIn(180, 750))
@@ -241,6 +279,9 @@ internal fun ReaderScreen(
                 quoteVerticalPx = quoteVerticalPx
             )
         }
+        if (readerMode == "paginated") {
+            textPages + chapter.images.sortedBy { it.position }.map { image -> ReaderPage(emptyList(), listOf(image)) }
+        } else textPages
     }
     // Trecho escolhido por toque longo (posição no corpo do capítulo) e o diálogo de escolha de tamanho.
     var pickerOffset by remember(chapter.id) { mutableStateOf<Int?>(null) }
@@ -342,7 +383,8 @@ internal fun ReaderScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .readerBackground(theme)
+            // Temas com foto: a foto é pintada pelo Scaffold (cobrindo também barras de cima e de baixo).
+            .then(if (theme.backgroundRes != null) Modifier else Modifier.readerBackground(theme))
             .graphicsLayer {
                 val t = chapterAnim.value
                 translationX = t * size.width * 0.28f
@@ -537,33 +579,44 @@ internal fun ReaderScreen(
                     .weight(1f)
                     .verticalScroll(scrollState)
                     .padding(start = pageMarginDp.dp, end = (pageMarginDp - gutterDp).coerceAtLeast(0f).dp, top = 8.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                ReaderContinuousBlocks(
-                    chapter = chapter,
-                    marks = excerptMarks,
-                    theme = theme,
-                    fontSize = fontSize,
-                    lineHeightMult = lineHeightMult,
-                    fontFamily = fontFamily,
-                    pageMarginDp = pageMarginDp,
-                    showGutter = commentsEnabled,
-                    onLongPressOffset = onLongPressText,
-                    onMarkClick = onMarkClick
-                )
-                chapter.images.sortedBy { it.position }.forEach { image ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = theme.surface),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            StoredImage(image.uri, Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(8.dp)), ContentScale.Crop, maxDimension = 900)
-                            if (image.caption.isNotBlank()) {
-                                Text(image.caption, color = theme.secondary, fontSize = 12.sp, fontFamily = fontFamily)
-                            }
-                        }
+                val images = chapter.images.sortedBy { it.position }
+                var textStart = 0
+                images.forEach { image ->
+                    val imagePosition = image.position.coerceIn(textStart, chapter.body.length)
+                    if (imagePosition > textStart) {
+                        ReaderContinuousBlocks(
+                            chapter = chapterTextSlice(chapter, textStart, imagePosition),
+                            marks = excerptMarks,
+                            theme = theme,
+                            fontSize = fontSize,
+                            lineHeightMult = lineHeightMult,
+                            fontFamily = fontFamily,
+                            pageMarginDp = pageMarginDp,
+                            showGutter = commentsEnabled,
+                            onLongPressOffset = onLongPressText,
+                            onMarkClick = onMarkClick,
+                            bodyOffset = textStart
+                        )
                     }
+                    ChapterInlineImage(image, theme, fontFamily)
+                    textStart = imagePosition
+                }
+                if (textStart < chapter.body.length || images.isEmpty()) {
+                    ReaderContinuousBlocks(
+                        chapter = chapterTextSlice(chapter, textStart, chapter.body.length),
+                        marks = excerptMarks,
+                        theme = theme,
+                        fontSize = fontSize,
+                        lineHeightMult = lineHeightMult,
+                        fontFamily = fontFamily,
+                        pageMarginDp = pageMarginDp,
+                        showGutter = commentsEnabled,
+                        onLongPressOffset = onLongPressText,
+                        onMarkClick = onMarkClick,
+                        bodyOffset = textStart
+                    )
                 }
             }
         }

@@ -680,7 +680,7 @@ internal fun ExploreScreen(
                 if (shelfViewState.value) {
                     SearchPlaqueField(query, { query = it }, "Nome da história…")
                 } else {
-                OutlinedTextField(
+                AppTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -823,6 +823,7 @@ internal fun LibraryScreen(
     onStoryClick: (Story) -> Unit
 ) {
     var selectedGenreFilter by remember { mutableStateOf<String?>(null) }
+    var showImportFormatsDialog by remember { mutableStateOf(false) }
     val allGenres = remember(userWritten, favorites, others) {
         (userWritten + favorites + others).flatMap { it.genres }.distinct().sorted()
     }
@@ -834,6 +835,27 @@ internal fun LibraryScreen(
     val filteredFavorites = filterByGenre(favorites)
     val filteredOthers = filterByGenre(others)
 
+    if (showImportFormatsDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportFormatsDialog = false },
+            title = { Text("Importar história") },
+            text = { Text("Formatos suportados pelo app: .lyr e .epub.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showImportFormatsDialog = false
+                    onImportClick()
+                }) {
+                    Text("Selecionar arquivo")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportFormatsDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (shelfViewState.value) 0.dp else 20.dp),
@@ -841,12 +863,26 @@ internal fun LibraryScreen(
     ) {
         item {
             val header: @Composable ColumnScope.() -> Unit = {
+                val importButtonLabel = if (transferBusy) "Processando arquivo…" else "Importar história"
+                val requestImport = { showImportFormatsDialog = true }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Sua biblioteca", color = PrimaryText, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text("Favoritas, suas obras e histórias importadas.", color = SecondaryText, fontSize = 13.sp)
-                OutlinedButton(onClick = onImportClick, enabled = !transferBusy, modifier = Modifier.fillMaxWidth()) {
-                Text(if (transferBusy) "Processando arquivo…" else "Importar história .lyr", color = Accent)
-            }
+                if (shelfViewState.value) {
+                    WoodParchmentCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = if (transferBusy) null else requestImport,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text(importButtonLabel, color = SearchInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else {
+                    OutlinedButton(onClick = requestImport, enabled = !transferBusy, modifier = Modifier.fillMaxWidth()) {
+                        Text(importButtonLabel, color = Accent)
+                    }
+                }
                 }
                 if (allGenres.isNotEmpty()) {
                     Column {

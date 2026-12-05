@@ -52,6 +52,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.input.VisualTransformation
 
 /**
  * Modo "Estante": histórias em estantes de madeira (3 por linha), em Explorar (modo grade) e na Biblioteca.
@@ -73,12 +79,12 @@ internal val TuscanFamily by lazy { FontFamily(Font(R.font.open_antique_tuscan_r
 
 /** Dentro de um [WoodInfoPanel]: o Text do app usa a Stena e cores claras que combinam com a madeira escura. */
 internal val LocalWoodPanel = compositionLocalOf { false }
-private val WoodCream = Color(0xFFF5E6C8)
-private val WoodTan = Color(0xFFD8C39B)
+internal val WoodCream = Color(0xFFF5E6C8)
+internal val WoodTan = Color(0xFFD8C39B)
 /** Marrom-nogueira dos títulos sobre a tábua clara. */
-private val BoardInk = Color(0xFF4B2A0F)
+internal val BoardInk = Color(0xFF4B2A0F)
 /** Dourado-creme do texto sobre a placa. */
-private val PlaqueInk = Color(0xFFFFE6B0)
+internal val PlaqueInk = Color(0xFFFFE6B0)
 
 internal fun woodTone(c: Color): Color = when (c) {
     PrimaryText -> WoodCream
@@ -93,7 +99,9 @@ internal class ShelfEntry(
     val badge: String? = null,
     val favorite: Boolean = false,
     val onClick: () -> Unit,
-    val cover: @Composable (Modifier) -> Unit
+    val cover: @Composable (Modifier) -> Unit,
+    /** Imagem da capa, usada para tirar a cor da lombada do mockup 3D (null = capa padrão). */
+    val source: CoverSource? = null
 )
 
 private const val SHELF_PER_ROW = 3
@@ -290,21 +298,25 @@ private fun ShelfRow(entries: List<ShelfEntry>, rowIndex: Int, modifier: Modifie
 @Composable
 private fun ShelfCover(entry: ShelfEntry, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(2.dp)
+    val spine = rememberDominantColor(entry.source)
     Box(
         modifier = modifier
             .aspectRatio(0.72f)
             .shadow(8.dp, shape)
             .clickable(onClick = entry.onClick)
     ) {
-        entry.cover(Modifier.fillMaxSize())
-        entry.badge?.let { text ->
-            Surface(color = Accent, shape = RoundedCornerShape(50), modifier = Modifier.align(Alignment.TopStart).padding(4.dp)) {
-                Text(text, color = OnAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        // Mockup 3D: lombada na cor dominante da capa + folhas amontoadas no topo.
+        Book3DCover(spineColor = spine, seed = entry.key.hashCode(), modifier = Modifier.fillMaxSize()) {
+            entry.cover(Modifier.fillMaxSize())
+            entry.badge?.let { text ->
+                Surface(color = Accent, shape = RoundedCornerShape(50), modifier = Modifier.align(Alignment.TopStart).padding(4.dp)) {
+                    Text(text, color = OnAccent, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                }
             }
-        }
-        if (entry.favorite) {
-            AssetIcon(AssetIcons.FAVORITE, Modifier.align(Alignment.BottomStart).padding(3.dp).size(22.dp), contentDescription = "Favorita")
+            if (entry.favorite) {
+                AssetIcon(AssetIcons.FAVORITE, Modifier.align(Alignment.BottomStart).padding(3.dp).size(22.dp), contentDescription = "Favorita")
+            }
         }
     }
 }
@@ -319,6 +331,7 @@ internal fun Story.toShelfEntry(onClick: () -> Unit): ShelfEntry {
         key = story.id,
         title = story.title,
         onClick = onClick,
+        source = story.coverImageUri?.let { CoverSource.Local(it) },
         cover = { m ->
             Box(m.background(SurfaceAlt), contentAlignment = Alignment.Center) {
                 val uri = story.coverImageUri
@@ -342,6 +355,7 @@ internal fun RemoteStory.toShelfEntry(badge: String?, isFavorite: Boolean, onCli
         badge = badge,
         favorite = isFavorite,
         onClick = onClick,
+        source = remote.coverPath?.takeIf { it.isNotBlank() }?.let { CoverSource.Remote(it, remote.updatedAt) },
         cover = { m ->
             Box(m.background(SurfaceAlt)) {
                 RemoteCoverImage(remote.coverPath, Modifier.fillMaxSize(), version = remote.updatedAt, maxDimension = 384)
@@ -361,7 +375,7 @@ internal fun RemoteStory.toShelfEntry(badge: String?, isFavorite: Boolean, onCli
 // ---------------------------------------------------------------------------
 
 private val WoodChipBg = Color(0xF0291A0F)
-private val SearchInk = Color(0xFF3A2010)
+internal val SearchInk = Color(0xFF3A2010)
 
 /** Cor de fundo de um chip feito com Surface: dentro do painel de madeira os inativos ficam marrom-escuros e sólidos. */
 @Composable
@@ -390,7 +404,14 @@ internal fun WoodAwareFilterChip(selected: Boolean, onClick: () -> Unit, label: 
 
 /** Campo de busca sobre a foto da placa de madeira clara (res/drawable-nodpi/search_plaque.jpg). */
 @Composable
-internal fun SearchPlaqueField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+internal fun SearchPlaqueField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+) {
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier
@@ -415,6 +436,8 @@ internal fun SearchPlaqueField(value: String, onValueChange: (String) -> Unit, p
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
             textStyle = TextStyle(color = SearchInk, fontSize = 17.sp, fontFamily = StenaFamily),
             cursorBrush = SolidColor(SearchInk),
             modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
@@ -490,5 +513,195 @@ internal fun FloatingShelfNav(
                 }
             }
         }
+    }
+}
+
+
+// ---------------------------------------------------------------------------
+// Componentes de madeira para telas de conteúdo (Perfil, Oficina, minigame)
+// ---------------------------------------------------------------------------
+
+private val PlaqueEdge = Color(0xFF24130A)
+private val BoardEdge = Color(0xFF6B4423)
+private val BoardDanger = Color(0xFF8C1D18)
+
+/**
+ * Placa escura (placa.jpg) para informações: cartões de nome, números, avisos. Os textos de dentro usam a
+ * Stena e tons claros (via [LocalWoodPanel]), igual ao [WoodInfoPanel].
+ */
+@Composable
+internal fun WoodPlaqueCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier
+            .shadow(8.dp, shape)
+            .clip(shape)
+            .border(1.dp, PlaqueEdge, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Image(
+            painter = painterResource(R.drawable.placa),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop
+        )
+        // Brilho em cima e sombra embaixo: dá volume à placa e garante contraste para o texto claro.
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.34f))
+                )
+            )
+        )
+        CompositionLocalProvider(LocalWoodPanel provides true) {
+            Column(Modifier.fillMaxWidth().padding(contentPadding), content = content)
+        }
+    }
+}
+
+/**
+ * Botão de madeira clara (shelf_board.jpg) com texto escuro "entalhado", no mesmo estilo dos títulos das
+ * tábuas da estante. [icon] é um emoji opcional antes do texto.
+ */
+@Composable
+internal fun WoodBoardButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: String? = null,
+    danger: Boolean = false,
+    subtitle: String? = null,
+    compact: Boolean = false
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val ink = if (danger) BoardDanger else BoardInk
+    Box(
+        modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
+            .shadow(6.dp, shape)
+            .clip(shape)
+            .border(1.dp, BoardEdge, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Image(
+            painter = painterResource(R.drawable.shelf_board),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop,
+            alignment = BiasAlignment(0f, ((text.length * 0.37f) % 2f) - 1f)
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.14f)))
+            )
+        )
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 13.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                if (icon != null) {
+                    androidx.compose.material3.Text(icon, fontSize = 18.sp)
+                    Spacer(Modifier.width(10.dp))
+                }
+                androidx.compose.material3.Text(
+                    text,
+                    color = ink,
+                    fontFamily = CorralFamily,
+                    fontSize = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(shadow = Shadow(Color.White.copy(alpha = 0.55f), Offset(0f, 1.5f), 1.5f))
+                )
+            }
+            if (subtitle != null) {
+                androidx.compose.material3.Text(
+                    subtitle,
+                    color = ink.copy(alpha = 0.78f),
+                    fontFamily = StenaFamily,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Título de seção em placa escura (placa.jpg), sem faixa de parede por trás: serve para telas que mostram a
+ * parede de madeira contínua (Oficina), onde o [shelfHeader] deixaria uma emenda visível.
+ */
+@Composable
+internal fun WoodPlaqueTitle(title: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(PLAQUE_HEIGHT)
+            .shadow(8.dp, shape)
+            .clip(shape)
+            .border(1.dp, PlaqueEdge, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.placa),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop
+        )
+        androidx.compose.material3.Text(
+            title,
+            color = PlaqueInk,
+            fontFamily = TuscanFamily,
+            fontSize = 24.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 4f)),
+            modifier = Modifier.padding(horizontal = 18.dp)
+        )
+    }
+}
+
+/**
+ * Cartão de pergaminho/madeira clara (search_plaque.jpg) para opções clicáveis. O texto de dentro deve usar
+ * [SearchInk] (tinta escura): use androidx.compose.material3.Text, não o Text do app.
+ */
+@Composable
+internal fun WoodParchmentCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier
+            .shadow(6.dp, shape)
+            .clip(shape)
+            .border(1.dp, BoardEdge, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Image(
+            painter = painterResource(R.drawable.search_plaque),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop
+        )
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.Transparent, Color.Black.copy(alpha = 0.10f)))
+            )
+        )
+        Column(Modifier.fillMaxWidth().padding(contentPadding), content = content)
     }
 }

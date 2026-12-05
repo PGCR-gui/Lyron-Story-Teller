@@ -384,6 +384,26 @@ internal fun SettingsReaderScreen(
                     colors = SwitchDefaults.colors(checkedTrackColor = Accent)
                 )
             }
+
+            HorizontalDivider(color = SecondaryText.copy(alpha = 0.25f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Animação de abrir capa", color = PrimaryText, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Mostra a capa girando como um livro ao iniciar a leitura (Ler, Continuar ou escolher capítulo).",
+                        color = SecondaryText,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = settings.bookOpenAnimation,
+                    onCheckedChange = { onSettingsChange(settings.copy(bookOpenAnimation = it)) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Accent)
+                )
+            }
         }
     }
 }
@@ -501,6 +521,19 @@ internal fun SettingsAboutScreen() {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Changelog", color = Accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                ChangelogEntry(
+                    version = "0.20",
+                    items = listOf(
+                        "Correções no modo Estante",
+                        "Capas 3D no modo estante",
+                        "Realocação da ferramenta de edição de texto",
+                        "Opção de importar e exportar epub (extremamente experimental, só coloquei pra poder ter mais histórias pra pegar palavras pros minigames)",
+                        "Minigames! Palavra da Estante (tipo term.ooo), Caça-Palavras, Palavras Cruzadas e Forca; usando palavras de histórias na biblioteca.",
+                        "Correções no layout de temas do leitor baseados em imagens",
+                        "Gerenciador de Comentários",
+                        "Animação opcional de abrir capa ao iniciar leitura"
+                    )
+                )
                 ChangelogEntry(
                     version = "0.17",
                     items = listOf(
@@ -747,7 +780,7 @@ internal fun ProfileSettingsSection(
             }
         }
 
-        OutlinedTextField(
+        AppTextField(
             value = username,
             onValueChange = { username = normalizeUsername(it) },
             modifier = Modifier.fillMaxWidth(),
@@ -771,14 +804,14 @@ internal fun ProfileSettingsSection(
             },
             singleLine = true
         )
-        OutlinedTextField(
+        AppTextField(
             value = fullName,
             onValueChange = { fullName = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Nome completo (opcional)") },
             singleLine = true
         )
-        OutlinedTextField(
+        AppTextField(
             value = nickname,
             onValueChange = { nickname = it },
             modifier = Modifier.fillMaxWidth(),
@@ -815,7 +848,7 @@ internal fun ProfileSettingsSection(
             fontWeight = FontWeight.SemiBold
         )
         Text("Biografia", color = PrimaryText, fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(
+        AppTextField(
             value = bio,
             onValueChange = { if (it.length <= 280) bio = it },
             modifier = Modifier.fillMaxWidth(),

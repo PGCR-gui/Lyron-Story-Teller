@@ -420,7 +420,8 @@ internal fun loadAppSettings(context: Context): AppSettings {
             notifyRepliesToComments = json.optBoolean("notifyRepliesToComments", true),
             textOutline = json.optBoolean("textOutline", true),
             shelfView = json.optBoolean("shelfView", false),
-            readerTextColor = json.optLong("readerTextColor", 0L)
+            readerTextColor = json.optLong("readerTextColor", 0L),
+            bookOpenAnimation = json.optBoolean("bookOpenAnimation", true)
         )
     }.getOrDefault(AppSettings())
 }
@@ -452,6 +453,7 @@ internal fun saveAppSettings(context: Context, settings: AppSettings) {
         .put("textOutline", settings.textOutline)
         .put("shelfView", settings.shelfView)
         .put("readerTextColor", settings.readerTextColor)
+        .put("bookOpenAnimation", settings.bookOpenAnimation)
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .edit().putString(APP_SETTINGS_KEY, json.toString()).apply()
 }

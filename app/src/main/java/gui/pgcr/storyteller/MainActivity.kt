@@ -97,6 +97,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import android.app.Activity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
@@ -180,11 +185,14 @@ fun StoryVerseApp() {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var currentScreen by remember { mutableStateOf(AppScreen.HOME) }
+    // História cuja capa está "abrindo" por cima do leitor (animação de abrir o livro); null = sem animação.
+    var bookOpening by remember { mutableStateOf<Story?>(null) }
     val userStories = remember {
         mutableStateListOf<Story>().apply {
             addAll(loadUserStories(context))
             cleanupLyrStoryMedia(context, this)
             cleanupInterruptedLyrImports(context)
+            cleanupInterruptedEpubImports(context)
         }
     }
     var selectedStory by remember {
@@ -661,6 +669,24 @@ fun StoryVerseApp() {
             }
         }
     }
+    fun startEpubImport(fileUri: Uri) {
+        coroutineScope.launch {
+            transferBusy = true
+            try {
+                val imported = withContext(Dispatchers.IO) { importStoryFromEpub(context, fileUri) }
+                userStories.add(imported)
+                val persistedStories = userStories.toList()
+                withContext(Dispatchers.IO) { saveUserStories(context, persistedStories) }
+                selectedStory = imported
+                currentScreen = AppScreen.DETAILS
+                transferMessage = "“${imported.title}” foi importado do EPUB em modo somente leitura (${imported.chapters.size} capítulo${if (imported.chapters.size == 1) "" else "s"})."
+            } catch (error: Exception) {
+                transferMessage = "Não foi possível importar o EPUB: ${error.message ?: "arquivo inválido"}"
+            } finally {
+                transferBusy = false
+            }
+        }
+    }
     /** Confere se o .lyr pede senha e importa (usado pelo seletor de arquivos e pelo "Abrir com"). */
     fun beginLyrImport(fileUri: Uri) {
         coroutineScope.launch {
@@ -679,8 +705,17 @@ fun StoryVerseApp() {
             }
         }
     }
+    /** Decide se o arquivo escolhido no seletor é .epub ou .lyr e inicia a importação. */
+    fun beginStoryFileImport(fileUri: Uri) {
+        val name = displayNameOf(context, fileUri).lowercase()
+        val mime = runCatching { context.contentResolver.getType(fileUri) }.getOrNull().orEmpty().lowercase()
+        when {
+            name.endsWith(".epub") || mime == "application/epub+zip" -> startEpubImport(fileUri)
+            else -> beginLyrImport(fileUri)
+        }
+    }
     val importStoryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { fileUri ->
-        if (fileUri != null) beginLyrImport(fileUri)
+        if (fileUri != null) beginStoryFileImport(fileUri)
     }
     val exportStoryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -711,6 +746,29 @@ fun StoryVerseApp() {
             }
         }
     }
+    var storyPendingEpubExportId by rememberSaveable { mutableStateOf<String?>(null) }
+    val exportEpubLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/epub+zip")
+    ) { destination ->
+        val pendingId = storyPendingEpubExportId
+        storyPendingEpubExportId = null
+        val story = pendingId?.let { id -> (userStories + sampleStories).firstOrNull { it.id == id } }
+        if (destination != null && story != null) coroutineScope.launch {
+            transferBusy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    val output = context.contentResolver.openOutputStream(destination)
+                        ?: throw IllegalStateException("O Android não abriu o destino escolhido.")
+                    output.use { exportStoryToEpub(context, story, it) }
+                }
+                transferMessage = "“${story.title}” foi exportada como EPUB (${story.chapters.size} capítulo${if (story.chapters.size == 1) "" else "s"})."
+            } catch (error: Exception) {
+                transferMessage = "Não foi possível exportar o EPUB: ${error.message ?: "erro ao criar o arquivo"}."
+            } finally {
+                transferBusy = false
+            }
+        }
+    }
     var fontSize by remember { mutableStateOf(appSettings.defaultReaderFontSize) }
     var readerMenuTrigger by remember { mutableStateOf(0) }
     var pendingReaderPageIndex by remember { mutableStateOf(0) }
@@ -734,6 +792,22 @@ fun StoryVerseApp() {
     fun closeTextEditor() {
         textEditorRequest = null
         currentScreen = textEditorReturnScreen.takeIf { it != AppScreen.TEXT_EDITOR } ?: AppScreen.HOME
+    }
+    // Escolher um .txt para editar: pede também permissão de escrita para poder salvar no próprio arquivo.
+    val openTextLauncher = rememberLauncherForActivityResult(object : ActivityResultContracts.OpenDocument() {
+        override fun createIntent(context: Context, input: Array<String>): Intent =
+            super.createIntent(context, input).addFlags(
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+    }) { fileUri ->
+        if (fileUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    fileUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            openTextEditor(ExternalFileRequest(fileUri, displayNameOf(context, fileUri), ExternalFileKind.TXT))
+        }
     }
     fun importTextIntoChapter(story: Story, chapterIndex: Int, append: Boolean, text: String, fileName: String) {
         val now = System.currentTimeMillis()
@@ -808,6 +882,7 @@ fun StoryVerseApp() {
         pendingExternalFile.value = null
         when (request.kind) {
             ExternalFileKind.LYR -> beginLyrImport(request.uri)
+            ExternalFileKind.EPUB -> startEpubImport(request.uri)
             ExternalFileKind.TXT -> txtChoiceRequest = request
         }
     }
@@ -824,7 +899,8 @@ fun StoryVerseApp() {
             currentScreen = when (currentScreen) {
                 AppScreen.READER, AppScreen.STATS -> AppScreen.DETAILS
                 AppScreen.EDITOR -> AppScreen.LIBRARY
-                AppScreen.SETTINGS, AppScreen.MANAGE_POSTED, AppScreen.CREATE_ACCOUNT -> AppScreen.PROFILE
+                AppScreen.SETTINGS, AppScreen.MANAGE_POSTED, AppScreen.MANAGE_COMMENTS, AppScreen.CREATE_ACCOUNT, AppScreen.TOOLS -> AppScreen.PROFILE
+                AppScreen.WORD_GAME, AppScreen.CROSSWORD, AppScreen.WORD_SEARCH, AppScreen.HANGMAN -> AppScreen.TOOLS
                 AppScreen.AUTHOR_PROFILE -> authorProfileReturnScreen
                 AppScreen.REMOTE_DETAILS -> remoteDetailsReturnScreen
                 AppScreen.SETTINGS_PROFILE,
@@ -845,10 +921,18 @@ fun StoryVerseApp() {
     val shelfChrome = shelfViewState.value && when (currentScreen) {
         AppScreen.HOME -> exploreShelfLayoutState.value
         AppScreen.EXPLORE, AppScreen.LIBRARY, AppScreen.PROFILE -> true
+        // Oficina e minigame também usam a parede de madeira (a Oficina mantém a barra flutuante de abas).
+        AppScreen.TOOLS, AppScreen.WORD_GAME, AppScreen.CROSSWORD, AppScreen.WORD_SEARCH, AppScreen.HANGMAN -> true
         else -> false
     }
+    // Os jogos (Palavra da Estante, Cruzadas, Caça-Palavras, Forca) têm cabeçalho próprio e ocupam a tela toda.
+    val isGameScreen = currentScreen == AppScreen.WORD_GAME || currentScreen == AppScreen.CROSSWORD || currentScreen == AppScreen.WORD_SEARCH || currentScreen == AppScreen.HANGMAN
     var navVisible by remember { mutableStateOf(true) }
     LaunchedEffect(currentScreen, shelfChrome) { navVisible = true }
+    // Na estante o título da tela não é fixo: sobe junto com o conteúdo (quanto a lista rolou, até a altura da barra).
+    var topBarScroll by remember { mutableStateOf(0f) }
+    var topBarHeightPx by remember { mutableStateOf(0) }
+    LaunchedEffect(currentScreen) { topBarScroll = 0f }
     // Rolar o conteúdo para cima (dedo sobe) esconde a barra; rolar para baixo (dedo desce) mostra de novo.
     val navScroll = remember {
         object : NestedScrollConnection {
@@ -856,30 +940,68 @@ fun StoryVerseApp() {
                 if (available.y < -8f) navVisible = false else if (available.y > 8f) navVisible = true
                 return Offset.Zero
             }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // consumed.y < 0 = o conteúdo subiu (dedo para cima): a barra acompanha; ao voltar, ela volta.
+                if (consumed.y != 0f) topBarScroll = (topBarScroll - consumed.y).coerceAtLeast(0f)
+                return Offset.Zero
+            }
+        }
+    }
+
+    // No leitor, as áreas "sobrando" (barra de status, barra superior e a faixa de baixo) seguem o tema do
+    // leitor: temas com foto cobrem tudo com a foto; temas de cor pintam tudo com a cor do tema.
+    val readerChrome: ReaderThemeColors? = if (currentScreen == AppScreen.READER)
+        readerThemeColors(appSettings.readerThemeId).withTextColor(appSettings.readerTextColor) else null
+    val readerPhotoRes = readerChrome?.backgroundRes
+    val chromeText = readerChrome?.text ?: PrimaryText
+    val chromeSecondary = readerChrome?.secondary ?: SecondaryText
+    val chromeAccent = readerChrome?.accent ?: Accent
+    val systemBarsView = LocalView.current
+    SideEffect {
+        if (!systemBarsView.isInEditMode) {
+            val window = (systemBarsView.context as Activity).window
+            val base = readerChrome?.background ?: Background
+            val barColor = if (readerPhotoRes != null) Color.Transparent else base
+            window.statusBarColor = barColor.toArgb()
+            window.navigationBarColor = barColor.toArgb()
+            val lightIcons = if (readerChrome != null) base.luminance() > 0.5f else !appThemeState.value.isDark
+            WindowCompat.getInsetsController(window, systemBarsView).apply {
+                isAppearanceLightStatusBars = lightIcons
+                isAppearanceLightNavigationBars = lightIcons
+            }
         }
     }
 
     Scaffold(
-        modifier = if (shelfChrome) Modifier.paint(painterResource(R.drawable.shelf_back), contentScale = ContentScale.Crop) else Modifier,
-        containerColor = if (shelfChrome) Color.Transparent else Background,
+        modifier = when {
+            shelfChrome -> Modifier.paint(painterResource(R.drawable.shelf_back), contentScale = ContentScale.Crop)
+            readerPhotoRes != null -> Modifier.paint(painterResource(readerPhotoRes), contentScale = ContentScale.Crop)
+            else -> Modifier
+        },
+        containerColor = when {
+            shelfChrome || readerPhotoRes != null -> Color.Transparent
+            readerChrome != null -> readerChrome.background
+            else -> Background
+        },
         contentWindowInsets = if (shelfChrome) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
-            if (!(currentScreen == AppScreen.EDITOR && editingChapterIndex != null) && currentScreen != AppScreen.TEXT_EDITOR) CenterAlignedTopAppBar(
-                modifier = if (shelfChrome) Modifier.background(Brush.verticalGradient(listOf(Color(0xCC1A110A), Color(0x001A110A)))) else Modifier,
+            if (!(currentScreen == AppScreen.EDITOR && editingChapterIndex != null) && currentScreen != AppScreen.TEXT_EDITOR && !isGameScreen) CenterAlignedTopAppBar(
+                modifier = if (shelfChrome) Modifier.onSizeChanged { topBarHeightPx = it.height }.graphicsLayer { translationY = -minOf(topBarScroll, topBarHeightPx.toFloat()) }.background(Brush.verticalGradient(listOf(Color(0xCC1A110A), Color(0x001A110A)))) else Modifier,
                 title = {
                     if (currentScreen == AppScreen.READER && selectedStory.chapters.isNotEmpty()) {
                         val ch = selectedStory.chapters.getOrNull(chapterIndex)
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 selectedStory.title,
-                                color = SecondaryText,
+                                color = chromeSecondary,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 (ch?.title?.takeIf { it.isNotBlank() } ?: "Capítulo ${chapterIndex + 1}"),
-                                color = PrimaryText,
+                                color = chromeText,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -899,6 +1021,9 @@ fun StoryVerseApp() {
                                 currentScreen == AppScreen.SETTINGS_BACKUP -> "Backup e restauração"
                                 currentScreen == AppScreen.SETTINGS_ABOUT -> "Sobre o app"
                                 currentScreen == AppScreen.MANAGE_POSTED -> "Histórias postadas"
+                                currentScreen == AppScreen.MANAGE_COMMENTS -> "Comentários"
+                                currentScreen == AppScreen.TOOLS -> "Oficina"
+                                currentScreen == AppScreen.WORD_GAME -> "Palavra da Estante"
                                 currentScreen == AppScreen.CREATE_ACCOUNT -> "Criar conta"
                                 currentScreen == AppScreen.AUTHOR_PROFILE -> "Perfil do autor"
                                 currentScreen == AppScreen.REMOTE_DETAILS -> "Detalhes da história"
@@ -920,7 +1045,8 @@ fun StoryVerseApp() {
                                 currentScreen = when (currentScreen) {
                                     AppScreen.READER, AppScreen.STATS -> AppScreen.DETAILS
                                     AppScreen.EDITOR -> AppScreen.LIBRARY
-                                    AppScreen.SETTINGS, AppScreen.MANAGE_POSTED, AppScreen.CREATE_ACCOUNT -> AppScreen.PROFILE
+                                    AppScreen.SETTINGS, AppScreen.MANAGE_POSTED, AppScreen.MANAGE_COMMENTS, AppScreen.CREATE_ACCOUNT, AppScreen.TOOLS -> AppScreen.PROFILE
+                                    AppScreen.WORD_GAME, AppScreen.CROSSWORD, AppScreen.WORD_SEARCH, AppScreen.HANGMAN -> AppScreen.TOOLS
                                     AppScreen.AUTHOR_PROFILE -> authorProfileReturnScreen
                 AppScreen.REMOTE_DETAILS -> remoteDetailsReturnScreen
                                     AppScreen.SETTINGS_PROFILE,
@@ -934,7 +1060,7 @@ fun StoryVerseApp() {
                                 }
                             }
                         }) {
-                            Text("‹", color = Accent, fontSize = 30.sp)
+                            Text("‹", color = chromeAccent, fontSize = 30.sp)
                         }
                     }
                 },
@@ -947,7 +1073,7 @@ fun StoryVerseApp() {
                     if (currentScreen == AppScreen.READER) {
                         Text(
                             "${chapterIndex + 1}/${selectedStory.chapters.size.coerceAtLeast(1)}",
-                            color = SecondaryText,
+                            color = chromeSecondary,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(end = 4.dp)
                         )
@@ -963,13 +1089,17 @@ fun StoryVerseApp() {
                             }) { Text("💬", fontSize = 16.sp) }
                         }
                         TextButton(onClick = { readerMenuTrigger += 1 }) {
-                            Text("Aa", color = Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("Aa", color = chromeAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = if (shelfChrome) Color.Transparent else Background,
-                    titleContentColor = if (shelfChrome) Color(0xFFF5E6C8) else PrimaryText
+                    containerColor = when {
+                        shelfChrome || readerPhotoRes != null -> Color.Transparent
+                        readerChrome != null -> readerChrome.background
+                        else -> Background
+                    },
+                    titleContentColor = if (shelfChrome) Color(0xFFF5E6C8) else chromeText
                 )
             )
         },
@@ -1102,11 +1232,44 @@ fun StoryVerseApp() {
                     favorites = (userStories + sampleStories).filter { it.id in favoriteIds }.distinctBy { it.id },
                     others = userStories.filter { !it.editable && it.id !in favoriteIds },
                     transferBusy = transferBusy,
-                    onImportClick = { importStoryLauncher.launch(arrayOf("*/*")) },
+                    onImportClick = {
+                        importStoryLauncher.launch(
+                            arrayOf(
+                                "application/epub+zip",
+                                "application/octet-stream",
+                                "*/*"
+                            )
+                        )
+                    },
                     onStoryClick = {
                         selectedStory = it
                         currentScreen = AppScreen.DETAILS
                     }
+                )
+                AppScreen.TOOLS -> ToolsScreen(
+                    transferBusy = transferBusy,
+                    onOpenTextClick = { openTextLauncher.launch(arrayOf("text/plain", "text/*")) },
+                    onOpenWordGame = { currentScreen = AppScreen.WORD_GAME },
+                    onOpenCrossword = { currentScreen = AppScreen.CROSSWORD },
+                    onOpenWordSearch = { currentScreen = AppScreen.WORD_SEARCH },
+                    onOpenHangman = { currentScreen = AppScreen.HANGMAN }
+                )
+                // Palavras dos jogos vêm das histórias da biblioteca (escritas, baixadas e favoritas).
+                AppScreen.WORD_GAME -> WordGameScreen(
+                    stories = remember(userStories.size) { (userStories.toList() + sampleStories).distinctBy { it.id } },
+                    onBack = { currentScreen = AppScreen.TOOLS }
+                )
+                AppScreen.CROSSWORD -> CrosswordScreen(
+                    stories = remember(userStories.size) { (userStories.toList() + sampleStories).distinctBy { it.id } },
+                    onBack = { currentScreen = AppScreen.TOOLS }
+                )
+                AppScreen.WORD_SEARCH -> WordSearchScreen(
+                    stories = remember(userStories.size) { (userStories.toList() + sampleStories).distinctBy { it.id } },
+                    onBack = { currentScreen = AppScreen.TOOLS }
+                )
+                AppScreen.HANGMAN -> HangmanScreen(
+                    stories = remember(userStories.size) { (userStories.toList() + sampleStories).distinctBy { it.id } },
+                    onBack = { currentScreen = AppScreen.TOOLS }
                 )
                 AppScreen.PROFILE -> ProfileScreen(
                     profile = userProfile,
@@ -1129,7 +1292,9 @@ fun StoryVerseApp() {
                         }
                     },
                     authBusy = onlineBusy,
-                    onManagePosted = { currentScreen = AppScreen.MANAGE_POSTED }
+                    onManagePosted = { currentScreen = AppScreen.MANAGE_POSTED },
+                    onManageComments = { currentScreen = AppScreen.MANAGE_COMMENTS },
+                    onOpenTools = { currentScreen = AppScreen.TOOLS }
                 )
                 AppScreen.CREATE_ACCOUNT -> CreateAccountScreen(
                     authBusy = onlineBusy,
@@ -1142,6 +1307,22 @@ fun StoryVerseApp() {
                         runAuth(email, password, isSignUp = true, username = username, nickname = nickname)
                     },
                     onHaveAccount = { currentScreen = AppScreen.PROFILE }
+                )
+                AppScreen.MANAGE_COMMENTS -> CommentManagerScreen(
+                    isLoggedIn = isLoggedIn,
+                    onOpenComment = { comment, storyTitle, ownerId ->
+                        commentsOwnerId = ownerId
+                        commentsTarget = CommentTarget(
+                            storyId = comment.storyId,
+                            storyTitle = storyTitle,
+                            chapterIndex = comment.chapterIndex,
+                            excerptStart = comment.excerptStart,
+                            excerptEnd = comment.excerptEnd,
+                            excerptText = comment.excerptText,
+                            focusCommentId = comment.id
+                        )
+                    },
+                    onToast = { saveToast = it }
                 )
                 AppScreen.MANAGE_POSTED -> ManagePostedScreen(
                     isLoggedIn = isLoggedIn,
@@ -1232,6 +1413,7 @@ fun StoryVerseApp() {
                         } == true
                     },
                     onContinueClick = {
+                        if (appSettings.bookOpenAnimation) bookOpening = selectedStory
                         val progress = loadReadingProgressMap(context)[selectedStory.id]
                         chapterIndex = (progress?.chapterIndex ?: 0).coerceIn(0, selectedStory.chapters.lastIndex.coerceAtLeast(0))
                         pendingReaderPageIndex = progress?.pageIndex ?: 0
@@ -1243,6 +1425,7 @@ fun StoryVerseApp() {
                         currentScreen = AppScreen.READER
                     },
                     onReadClick = {
+                        if (appSettings.bookOpenAnimation) bookOpening = selectedStory
                         clearReadingProgress(context, selectedStory.id)
                         chapterIndex = 0
                         pendingReaderPageIndex = 0
@@ -1266,6 +1449,7 @@ fun StoryVerseApp() {
                         }
                     },
                     onChapterClick = { index ->
+                        if (appSettings.bookOpenAnimation) bookOpening = selectedStory
                         chapterIndex = index
                         pendingReaderPageIndex = 0
                         val isChoiceStory = selectedStory.isChoiceStory
@@ -1296,11 +1480,21 @@ fun StoryVerseApp() {
                             showExportPasswordDialog = true
                         }
                     },
+                    onExportEpubClick = {
+                        storyPendingEpubExportId = selectedStory.id
+                        exportEpubLauncher.launch(epubFileName(selectedStory.title))
+                    },
                     canPublishOnline = isLoggedIn && selectedStory.editable && userStories.any { it.id == selectedStory.id },
                     onPublishOnline = {
                         val uid = currentUserId()
                         if (uid == null) {
                             transferMessage = "Faça login ou crie um Perfil para publicar."
+                            return@StoryDetailsScreen
+                        }
+                        // Rascunhos nunca vão para a versão online.
+                        val publishable = selectedStory.withoutDrafts()
+                        if (publishable.chapters.isEmpty()) {
+                            transferMessage = "Todos os capítulos estão como rascunho. Desmarque o rascunho de ao menos um capítulo para publicar."
                             return@StoryDetailsScreen
                         }
                         onlineBusy = true
@@ -1310,7 +1504,7 @@ fun StoryVerseApp() {
                                 val filePath = "$uid/$storyId.lyr"
                                 val bytes = withContext(Dispatchers.IO) {
                                     val baos = java.io.ByteArrayOutputStream()
-                                    exportStoryToLyr(context, selectedStory, baos, editable = false)
+                                    exportStoryToLyr(context, publishable, baos, editable = false)
                                     baos.toByteArray()
                                 }
                                 withContext(Dispatchers.IO) {
@@ -1347,8 +1541,8 @@ fun StoryVerseApp() {
                                             coverPath = coverPath,
                                             contentWarnings = selectedStory.contentWarnings.ifBlank { defaultContentWarningFor(selectedStory.rating) },
                                             curiosities = selectedStory.curiosities,
-                                            chapterCount = selectedStory.chapters.count { !it.isDraft },
-                                            wordCount = selectedStory.chapters.filter { !it.isDraft }.sumOf { it.body.length }
+                                            chapterCount = publishable.chapters.size,
+                                            wordCount = publishable.chapters.sumOf { it.body.length }
                                         )
                                     )
                                     // Marca a cópia local com id remoto e timestamp
@@ -1477,12 +1671,23 @@ fun StoryVerseApp() {
                     saveTrigger = editorSaveTrigger,
                     onChapterSelect = { editingChapterIndex = it },
                     onCancel = { editingChapterIndex = null; currentScreen = AppScreen.LIBRARY },
+                    onToast = { saveToast = it },
+                    onPersist = { story, silent ->
+                        // Grava sem navegar e sem trocar editingStory (trocar recriaria o formulário no meio da escrita).
+                        val index = userStories.indexOfFirst { it.id == story.id }
+                        val keep = if (index >= 0) userStories[index] else null
+                        val toSave = if (keep != null) story.copy(
+                            remoteId = keep.remoteId, remoteUpdatedAt = keep.remoteUpdatedAt, remoteOwnerId = keep.remoteOwnerId
+                        ) else story
+                        if (index >= 0) userStories[index] = toSave else userStories.add(toSave)
+                        saveUserStories(context, userStories)
+                        selectedStory = toSave
+                        if (!silent) saveToast = "Capítulo salvo"
+                    },
                     onSave = { story ->
-                        val old = editingStory
-                        if (old != null) {
-                            val index = userStories.indexOfFirst { it.id == old.id }
-                            if (index >= 0) userStories[index] = story else userStories.add(story)
-                        } else userStories.add(story)
+                        // Procura pelo id (a história pode já ter sido gravada pelo Salvar/autosave do capítulo).
+                        val index = userStories.indexOfFirst { it.id == story.id }
+                        if (index >= 0) userStories[index] = story else userStories.add(story)
                         saveUserStories(context, userStories)
                         selectedStory = story
                         editingStory = story
@@ -1595,15 +1800,19 @@ fun StoryVerseApp() {
                 )
             }
             } // AnimatedContent
-            if (shelfChrome) {
+            if (shelfChrome && !isGameScreen) {
                 FloatingShelfNav(
                     visible = navVisible,
-                    selectedTab = selectedTab,
+                    selectedTab = if (currentScreen == AppScreen.TOOLS) mainTabIndex(AppScreen.PROFILE) else selectedTab,
                     onSelect = { currentScreen = MAIN_TAB_SCREENS[it] },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
         }
+    }
+    LaunchedEffect(currentScreen) { if (currentScreen != AppScreen.READER) bookOpening = null }
+    bookOpening?.let { opening ->
+        if (currentScreen == AppScreen.READER) BookOpenOverlay(story = opening, onFinished = { bookOpening = null })
     }
     txtChoiceRequest?.let { request ->
         ExternalTxtChoiceDialog(

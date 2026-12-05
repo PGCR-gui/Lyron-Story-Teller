@@ -36,7 +36,7 @@ import java.nio.charset.CodingErrorAction
 // Abrir arquivos .lyr / .txt vindos de fora do app (VIEW / EDIT)
 // ---------------------------------------------------------------------------
 
-internal enum class ExternalFileKind { LYR, TXT }
+internal enum class ExternalFileKind { LYR, TXT, EPUB }
 
 internal data class ExternalFileRequest(
     val uri: Uri,
@@ -59,7 +59,7 @@ internal fun displayNameOf(context: Context, uri: Uri): String {
 }
 
 /**
- * Interpreta o Intent que abriu o app. Devolve null quando não é um .lyr nem um texto,
+ * Interpreta o Intent que abriu o app. Devolve null quando não é um .lyr, .epub nem um texto,
  * quando é o retorno do link de e-mail do Supabase ou quando o app foi reaberto pelo histórico
  * (o Intent antigo ainda estaria lá e abriria o mesmo arquivo de novo).
  */
@@ -76,11 +76,17 @@ internal fun detectExternalFile(context: Context, intent: Intent?): ExternalFile
     val mime = (intent.type ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()).orEmpty().lowercase()
     val kind = when {
         lowerName.endsWith(".lyr") -> ExternalFileKind.LYR
+        lowerName.endsWith(".epub") || mime == "application/epub+zip" -> ExternalFileKind.EPUB
         lowerName.endsWith(".txt") || mime == "text/plain" -> ExternalFileKind.TXT
         mime.startsWith("text/") -> ExternalFileKind.TXT
         else -> return null
     }
-    return ExternalFileRequest(uri, name.ifBlank { if (kind == ExternalFileKind.LYR) "historia.lyr" else "texto.txt" }, kind)
+    val fallbackName = when (kind) {
+        ExternalFileKind.LYR -> "historia.lyr"
+        ExternalFileKind.EPUB -> "livro.epub"
+        ExternalFileKind.TXT -> "texto.txt"
+    }
+    return ExternalFileRequest(uri, name.ifBlank { fallbackName }, kind)
 }
 
 // ---------------------------------------------------------------------------
@@ -99,7 +105,7 @@ internal fun hasAllFilesAccess(context: Context): Boolean =
             PackageManager.PERMISSION_GRANTED
     }
 
-private tailrec fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
+internal tailrec fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
     is LifecycleOwner -> this
     is ContextWrapper -> baseContext.findLifecycleOwner()
     else -> null
