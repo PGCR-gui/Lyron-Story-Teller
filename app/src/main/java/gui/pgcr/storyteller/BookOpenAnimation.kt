@@ -1,5 +1,11 @@
 package gui.pgcr.storyteller
 
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import android.graphics.Bitmap
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
@@ -10,7 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -48,7 +53,7 @@ import kotlinx.coroutines.withContext
  * já está montado por baixo). Chama [onFinished] quando termina, para quem usa remover o overlay.
  */
 @Composable
-internal fun BookOpenOverlay(story: Story, onFinished: () -> Unit) {
+internal fun BookOpenOverlay(story: Story, pageFlips: Int = 0, theme: ReaderThemeColors? = null, onFinished: () -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val finished by rememberUpdatedState(onFinished)
@@ -59,6 +64,10 @@ internal fun BookOpenOverlay(story: Story, onFinished: () -> Unit) {
         loaded = true
     }
     val progress = remember(story.id) { Animatable(0f) }
+    // Livro aberto no meio: depois da capa, [pageFlips] folhas viram em sequência até chegar na página certa
+    // (o leitor, já posicionado, fica por baixo e aparece quando a última folha sai).
+    val riffleUnits = if (pageFlips > 0) (pageFlips - 1) * RIFFLE_OVERLAP + 1f else 0f
+    val riffle = remember(story.id) { Animatable(0f) }
 
     LaunchedEffect(loaded) {
         if (!loaded) return@LaunchedEffect
@@ -70,6 +79,10 @@ internal fun BookOpenOverlay(story: Story, onFinished: () -> Unit) {
         }
         delay(200) // a capa fica parada um instante, "fechada", antes de abrir
         progress.animateTo(1f, tween(durationMillis = 1050, easing = CubicBezierEasing(0.45f, 0f, 0.25f, 1f)))
+        if (pageFlips > 0) {
+            val ms = (riffleUnits * 300f).toInt().coerceIn(500, 2600)
+            riffle.animateTo(riffleUnits, tween(durationMillis = ms, easing = LinearEasing))
+        }
         finished()
     }
 
@@ -93,6 +106,11 @@ internal fun BookOpenOverlay(story: Story, onFinished: () -> Unit) {
                 .fillMaxSize()
                 .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.55f * (1f - p)), Color.Transparent)))
         )
+        // Pilha de folhas sob a capa: a de cima vira primeiro; cada uma que sai revela a seguinte.
+        for (i in pageFlips - 1 downTo 0) {
+            val sheetProgress = (riffle.value - i * RIFFLE_OVERLAP).coerceIn(0f, 1f)
+            if (sheetProgress < 1f) RiffleSheet(index = i, progress = sheetProgress, theme = theme, density = density)
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -149,5 +167,54 @@ internal fun BookOpenOverlay(story: Story, onFinished: () -> Unit) {
             // A capa escurece ao virar, porque deixa de receber a luz de frente.
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f * p)))
         }
+    }
+}
+
+/** Quanto uma folha começa a virar depois da anterior (1 = uma só por vez; menor = folheando mais rápido). */
+private const val RIFFLE_OVERLAP = 0.6f
+
+/**
+ * Quantas folhas passam ao abrir o livro: nenhuma no começo (capítulo 1, página 1); no meio do livro, uma por
+ * página já lida no capítulo e algumas por capítulo anterior, de 2 a 14, para o efeito ser visível e rápido.
+ */
+internal fun bookRiffleFlips(chapterIndex: Int, pageIndex: Int): Int =
+    if (chapterIndex <= 0 && pageIndex <= 0) 0 else (chapterIndex * 4 + pageIndex).coerceIn(2, 14)
+
+/** Uma folha em branco (com linhas de texto simuladas) que gira em torno da lombada, como a capa. */
+@Composable
+private fun RiffleSheet(index: Int, progress: Float, theme: ReaderThemeColors?, density: Float) {
+    val eased = FastOutSlowInEasing.transform(progress)
+    val paper = if (theme != null) Modifier.readerBackground(theme, page = true) else Modifier.background(Color(0xFFF4ECD8))
+    val ink = (theme?.text ?: Color(0xFF3B2A1A)).copy(alpha = 0.16f)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0f, 0.5f)
+                rotationY = -100f * eased
+                cameraDistance = 16f * density
+            }
+            .then(paper)
+    ) {
+        Canvas(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 56.dp)) {
+            val step = 22.dp.toPx()
+            var y = 0f
+            var row = 0
+            while (y < size.height) {
+                val last = (row + index) % 7 == 6
+                val width = if (last) size.width * 0.45f else size.width * (0.9f + ((row * 37 + index * 11) % 10) / 100f).coerceAtMost(1f)
+                drawRoundRect(
+                    color = ink,
+                    topLeft = Offset(0f, y),
+                    size = Size(width, 5.dp.toPx()),
+                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                )
+                y += step
+                row++
+                if (last) y += step * 0.6f
+            }
+        }
+        // A folha escurece ao virar, porque deixa de receber a luz de frente.
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f * eased)))
     }
 }

@@ -1,5 +1,9 @@
 package gui.pgcr.storyteller.ui.theme
 
+import gui.pgcr.storyteller.TvFocusIndication
+import gui.pgcr.storyteller.tvModeState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.runtime.CompositionLocalProvider
 import android.app.Activity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -58,5 +62,12 @@ fun MyComposeApplicationTheme(content: @Composable () -> Unit) {
         }
     }
 
-    MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+    MaterialTheme(colorScheme = colorScheme, typography = Typography) {
+        // Modo TV: contorno de foco bem visível em todo item clicável (controle remoto/teclado) + realce do mouse.
+        if (tvModeState.value) {
+            CompositionLocalProvider(LocalIndication provides TvFocusIndication, content = content)
+        } else {
+            content()
+        }
+    }
 }

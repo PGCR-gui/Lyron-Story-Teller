@@ -22,8 +22,12 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
+    <!-- Android TV / telas sem toque: o app funciona com controle remoto, teclado e mouse -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
     <application 
         android:allowBackup="true" 
+        android:banner="@drawable/tv_banner" 
         android:icon="@mipmap/ic_launcher" 
         android:roundIcon="@mipmap/ic_launcher_round" 
         android:label="@string/app_name" 
@@ -58,12 +62,15 @@
         <activity 
             android:name="MainActivity" 
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action 
                     android:name="android.intent.action.MAIN" />
                 <category 
                     android:name="android.intent.category.LAUNCHER" />
+                <!-- Aparece na tela inicial da Android TV -->
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <!-- Retorno do link de e-mail do Supabase: gui.pgcr.storyteller://login-callback -->
             <intent-filter>
@@ -135,6 +142,83 @@
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.epub" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.epub" />
             </intent-filter>
+        </activity>
+
+        <!-- ===== Minigames: uma Activity para cada jogo, exportada para outros apps abrirem ===== -->
+        <activity
+            android:name=".WordGameActivity"
+            android:exported="true"
+            android:label="@string/minigame_word_game">
+            <!-- Abrir direto por ação: Intent("gui.pgcr.storyteller.action.PLAY_WORD_GAME") -->
+            <intent-filter>
+                <action android:name="gui.pgcr.storyteller.action.PLAY_WORD_GAME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Descoberta: um app lançador lista todos os minigames pela categoria MINIGAME -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="gui.pgcr.storyteller.category.MINIGAME" />
+            </intent-filter>
+            <meta-data android:name="gui.pgcr.storyteller.minigame.id" android:value="word_game" />
+            <meta-data android:name="gui.pgcr.storyteller.minigame.emoji" android:value="🔤" />
+            <meta-data android:name="gui.pgcr.storyteller.minigame.description" android:value="Adivinhe a palavra secreta de 4 a 7 letras, sorteada das suas histórias, em poucas tentativas." />
+        </activity>
+
+        <activity
+            android:name=".CrosswordActivity"
+            android:exported="true"
+            android:label="@string/minigame_crossword">
+            <!-- Abrir direto por ação: Intent("gui.pgcr.storyteller.action.PLAY_CROSSWORD") -->
+            <intent-filter>
+                <action android:name="gui.pgcr.storyteller.action.PLAY_CROSSWORD" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Descoberta: um app lançador lista todos os minigames pela categoria MINIGAME -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="gui.pgcr.storyteller.category.MINIGAME" />
+            </intent-filter>
+            <meta-data android:name="gui.pgcr.storyteller.minigame.id" android:value="crossword" />
+            <meta-data android:name="gui.pgcr.storyteller.minigame.emoji" android:value="🧩" />
+            <meta-data android:name="gui.pgcr.storyteller.minigame.description" android:value="Cruzadinha montada com palavras das suas histórias; as dicas são frases do próprio texto." />
+        </activity>
+
+        <activity
+            android:name=".WordSearchActivity"
+            android:exported="true"
+            android:label="@string/minigame_word_search">
+            <!-- Abrir direto por ação: Intent("gui.pgcr.storyteller.action.PLAY_WORD_SEARCH") -->
+            <intent-filter>
+                <action android:name="gui.pgcr.storyteller.action.PLAY_WORD_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Descoberta: um app lançador lista todos os minigames pela categoria MINIGAME -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="gui.pgcr.storyteller.category.MINIGAME" />
+            </intent-filter>
+            <meta-data android:name="gui.pgcr.storyteller.minigame.id" android:value="word_search" />
+            <meta-data android:name="gui.pgcr.storyteller.minigame.emoji" android:value="🔎" />
+            <meta-data android:name="gui.pgcr.storyteller.minigame.description" android:value="Arraste o dedo sobre a grade para achar as palavras escondidas que vieram das suas histórias." />
+        </activity>
+
+        <activity
+            android:name=".HangmanActivity"
+            android:exported="true"
+            android:label="@string/minigame_hangman">
+            <!-- Abrir direto por ação: Intent("gui.pgcr.storyteller.action.PLAY_HANGMAN") -->
+            <intent-filter>
+                <action android:name="gui.pgcr.storyteller.action.PLAY_HANGMAN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Descoberta: um app lançador lista todos os minigames pela categoria MINIGAME -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="gui.pgcr.storyteller.category.MINIGAME" />
+            </intent-filter>
+            <meta-data android:name="gui.pgcr.storyteller.minigame.id" android:value="hangman" />
+            <meta-data android:name="gui.pgcr.storyteller.minigame.emoji" android:value="💀" />
+            <meta-data android:name="gui.pgcr.storyteller.minigame.description" android:value="Descubra a palavra secreta, sorteada das suas histórias, antes de o boneco ser enforcado." />
         </activity>
     </application>
 </manifest>

@@ -2,6 +2,7 @@
 
 package gui.pgcr.storyteller
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -253,6 +254,8 @@ internal fun TextFileEditorScreen(
     var status by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
+    var showShortcuts by remember { mutableStateOf(false) }
     var askDiscard by remember { mutableStateOf(false) }
     var closeAfterSave by remember { mutableStateOf(false) }
     val hasAllFiles by rememberHasAllFilesAccess()
@@ -339,7 +342,25 @@ internal fun TextFileEditorScreen(
     val headerColor = lerp(Background, Accent, 0.16f)
     val words = remember(text) { countWords(text) }
 
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            // Atalhos de teclado: Ctrl+S, Ctrl+Shift+S/I/R/G e F1 (a lista completa está no menu ⋯ > Ajuda).
+            .onPreviewKeyEvent { event ->
+                handleShortcut(event, TextFileShortcuts) { command ->
+                    when (command) {
+                        EditorCommand.SAVE -> { if (loaded != null && !saving) saveInPlace(false); true }
+                        EditorCommand.SAVE_AS -> { if (loaded != null && !saving) launchSaveAs(); true }
+                        EditorCommand.IMPORT -> { if (loaded != null && text.isNotBlank()) onImportToChapter(currentName, text); true }
+                        EditorCommand.REVERT -> { if (dirty) text = savedText; true }
+                        EditorCommand.STATS -> { if (loaded != null) showStats = true; true }
+                        EditorCommand.HELP -> { showShortcuts = true; true }
+                        else -> false
+                    }
+                }
+            }
+    ) {
         Surface(color = headerColor) {
             Row(
                 modifier = Modifier
@@ -390,6 +411,14 @@ internal fun TextFileEditorScreen(
                             text = { Text("Desfazer alterações") },
                             enabled = dirty,
                             onClick = { showMenu = false; text = savedText }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Estatísticas detalhadas") },
+                            onClick = { showMenu = false; focusManager.clearFocus(); showStats = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Ajuda: atalhos de teclado") },
+                            onClick = { showMenu = false; focusManager.clearFocus(); showShortcuts = true }
                         )
                     }
                 }
@@ -449,6 +478,17 @@ internal fun TextFileEditorScreen(
                 }
             }
         }
+    }
+
+    if (showStats) {
+        TextStatsSheet(text = text, onDismiss = { showStats = false })
+    }
+    if (showShortcuts) {
+        KeyboardShortcutsSheet(
+            title = "Atalhos de teclado",
+            table = TextFileShortcuts,
+            onDismiss = { showShortcuts = false }
+        )
     }
 
     if (askDiscard) {

@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lyron Story Teller</string>
+    <!-- Minigames (cada um é uma Activity própria, aberta também por apps de fora) -->
+    <string name="minigame_word_game">Palavra da Estante</string>
+    <string name="minigame_crossword">Palavras Cruzadas</string>
+    <string name="minigame_word_search">Caça-Palavras</string>
+    <string name="minigame_hangman">Jogo da Forca</string>
 </resources>

@@ -1,5 +1,6 @@
 package gui.pgcr.storyteller
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -104,10 +104,12 @@ internal fun ReaderThemeOptionCard(
     val theme = readerThemeColors(themeId).withTextColor(textColorOverride)
     val font = rememberReaderFont(fontId)
     val shape = RoundedCornerShape(14.dp)
-    val previewSize = fontSize.coerceIn(12f, 20f)
+    val previewSize = fontSize.coerceIn(12f, 18f)
     Column(
         modifier = modifier
             .fillMaxWidth()
+            // Teto de altura: com foto de fundo o cartão tomava o tamanho da imagem (a tela inteira).
+            .heightIn(min = 72.dp, max = 124.dp)
             .clip(shape)
             .readerBackground(theme)
             .border(
@@ -116,8 +118,8 @@ internal fun ReaderThemeOptionCard(
                 shape = shape
             )
             .clickable(onClick = onClick)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(
@@ -137,7 +139,7 @@ internal fun ReaderThemeOptionCard(
             fontFamily = font,
             fontSize = previewSize.sp,
             lineHeight = (previewSize * lineHeightMult).sp,
-            maxLines = 3,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
@@ -160,17 +162,19 @@ internal fun ReaderLivePreview(settings: AppSettings, modifier: Modifier = Modif
     Column(
         modifier = modifier
             .fillMaxWidth()
+            // Teto de altura: temas com foto de fundo faziam o cartão ocupar a tela inteira (a foto dita o tamanho).
+            .heightIn(min = 88.dp, max = 140.dp)
             .clip(shape)
             .readerBackground(theme)
             .border(1.dp, theme.secondary.copy(alpha = 0.4f), shape)
-            .padding(horizontal = settings.readerMarginDp.coerceIn(8f, 28f).dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = settings.readerMarginDp.coerceIn(8f, 28f).dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             READER_SAMPLE_TITLE,
             color = theme.accent,
             fontFamily = font,
-            fontSize = (size + 2f).coerceAtMost(26f).sp,
+            fontSize = (size + 2f).coerceAtMost(22f).sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -181,10 +185,9 @@ internal fun ReaderLivePreview(settings: AppSettings, modifier: Modifier = Modif
             fontFamily = font,
             fontSize = size.sp,
             lineHeight = (size * settings.readerLineHeight).sp,
-            maxLines = 4,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.padding(top = 2.dp))
         Text(
             "Pré-visualização · $fontName · ${size.toInt()} sp",
             color = theme.secondary,

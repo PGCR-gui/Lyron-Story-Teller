@@ -3,28 +3,10 @@ package gui.pgcr.storyteller
 import android.os.Bundle
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.security.SecureRandom
 import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
-import javax.crypto.AEADBadTagException
-import javax.crypto.Cipher
-import javax.crypto.CipherOutputStream
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -32,67 +14,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.IntSize
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.sin
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,21 +43,8 @@ import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalView
 import android.app.Activity
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.ParagraphStyle
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import gui.pgcr.storyteller.ui.theme.MyComposeApplicationTheme
@@ -187,6 +114,8 @@ fun StoryVerseApp() {
     var currentScreen by remember { mutableStateOf(AppScreen.HOME) }
     // História cuja capa está "abrindo" por cima do leitor (animação de abrir o livro); null = sem animação.
     var bookOpening by remember { mutableStateOf<Story?>(null) }
+    // Quantas folhas passam depois da capa (livro aberto no meio); 0 = abre direto na primeira página.
+    var bookOpenFlips by remember { mutableStateOf(0) }
     val userStories = remember {
         mutableStateListOf<Story>().apply {
             addAll(loadUserStories(context))
@@ -212,6 +141,7 @@ fun StoryVerseApp() {
         appThemeState.value = themeColorsFor(loaded)
         textOutlineState.value = loaded.textOutline
         shelfViewState.value = loaded.shelfView
+        applyTvMode(context, loaded)
         mutableStateOf(loaded)
     }
     val favoriteIds = remember {
@@ -771,6 +701,9 @@ fun StoryVerseApp() {
     }
     var fontSize by remember { mutableStateOf(appSettings.defaultReaderFontSize) }
     var readerMenuTrigger by remember { mutableStateOf(0) }
+    // Tela cheia do leitor (toque no meio da tela): esconde a barra do app e os botões; as barras do sistema ficam.
+    var readerFullscreen by remember { mutableStateOf(false) }
+    LaunchedEffect(currentScreen) { if (currentScreen != AppScreen.READER) readerFullscreen = false }
     var pendingReaderPageIndex by remember { mutableStateOf(0) }
     var editingStory by remember { mutableStateOf<Story?>(null) }
     var editingChapterIndex by remember { mutableStateOf<Int?>(null) }
@@ -986,7 +919,7 @@ fun StoryVerseApp() {
         },
         contentWindowInsets = if (shelfChrome) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
-            if (!(currentScreen == AppScreen.EDITOR && editingChapterIndex != null) && currentScreen != AppScreen.TEXT_EDITOR && !isGameScreen) CenterAlignedTopAppBar(
+            if (!(currentScreen == AppScreen.EDITOR && editingChapterIndex != null) && currentScreen != AppScreen.TEXT_EDITOR && !isGameScreen && !(currentScreen == AppScreen.READER && readerFullscreen)) CenterAlignedTopAppBar(
                 modifier = if (shelfChrome) Modifier.onSizeChanged { topBarHeightPx = it.height }.graphicsLayer { translationY = -minOf(topBarScroll, topBarHeightPx.toFloat()) }.background(Brush.verticalGradient(listOf(Color(0xCC1A110A), Color(0x001A110A)))) else Modifier,
                 title = {
                     if (currentScreen == AppScreen.READER && selectedStory.chapters.isNotEmpty()) {
@@ -1104,7 +1037,8 @@ fun StoryVerseApp() {
             )
         },
         floatingActionButton = {
-            if (currentScreen == AppScreen.LIBRARY) {
+            // No modo TV o "+" flutuante prendia o foco entre ele e a barra de navegação: vira botão dentro da Biblioteca.
+            if (currentScreen == AppScreen.LIBRARY && !tvModeState.value) {
                 FloatingActionButton(
                     onClick = { editingStory = null; editingChapterIndex = null; currentScreen = AppScreen.EDITOR },
                     modifier = if (shelfChrome) Modifier.navigationBarsPadding().padding(bottom = if (navVisible) 72.dp else 0.dp) else Modifier,
@@ -1232,6 +1166,7 @@ fun StoryVerseApp() {
                     favorites = (userStories + sampleStories).filter { it.id in favoriteIds }.distinctBy { it.id },
                     others = userStories.filter { !it.editable && it.id !in favoriteIds },
                     transferBusy = transferBusy,
+                    onNewStory = { editingStory = null; editingChapterIndex = null; currentScreen = AppScreen.EDITOR },
                     onImportClick = {
                         importStoryLauncher.launch(
                             arrayOf(
@@ -1354,6 +1289,7 @@ fun StoryVerseApp() {
                         appThemeState.value = themeColorsFor(updated)
                         textOutlineState.value = updated.textOutline
                         shelfViewState.value = updated.shelfView
+                        applyTvMode(context, updated)
                         saveAppSettings(context, updated)
                     }
                 )
@@ -1394,6 +1330,7 @@ fun StoryVerseApp() {
                         appThemeState.value = themeColorsFor(loaded)
                         textOutlineState.value = loaded.textOutline
                         shelfViewState.value = loaded.shelfView
+                        applyTvMode(context, loaded)
                         fontSize = loaded.defaultReaderFontSize
                         userProfile = loadUserProfile(context)
                         favoriteIds.clear()
@@ -1405,11 +1342,13 @@ fun StoryVerseApp() {
                     story = selectedStory,
                     isFavorite = selectedStory.id in favoriteIds,
                     onFavoriteClick = { toggleFavorite(selectedStory.id) },
-                    // Quem já alcançou um final (alternativo ou definitivo) não recebe mais "Continuar de onde parou".
+                    // "Continuar" aparece assim que há progresso salvo (inclusive logo ao começar a ler, ou ao ler de novo).
+                    // Some só depois de alcançar um final NA leitura atual: o que conta é o que veio depois de "Ler novamente".
                     hasProgress = run {
-                        val ended = storyStats[selectedStory.id]?.let { it.endingVisits.isNotEmpty() || it.completedReadings > 0 } == true
-                        !ended && loadReadingProgressMap(context)[selectedStory.id]?.let { p ->
-                            p.updatedAt > 0L && (p.chapterIndex > 0 || p.pageIndex > 0)
+                        val endedSinceRestart = (storyStats[selectedStory.id]?.endCount() ?: 0) >
+                            loadRestartBaseline(context, selectedStory.id)
+                        !endedSinceRestart && loadReadingProgressMap(context)[selectedStory.id]?.let { p ->
+                            p.updatedAt > 0L
                         } == true
                     },
                     onContinueClick = {
@@ -1417,6 +1356,7 @@ fun StoryVerseApp() {
                         val progress = loadReadingProgressMap(context)[selectedStory.id]
                         chapterIndex = (progress?.chapterIndex ?: 0).coerceIn(0, selectedStory.chapters.lastIndex.coerceAtLeast(0))
                         pendingReaderPageIndex = progress?.pageIndex ?: 0
+                        bookOpenFlips = bookRiffleFlips(chapterIndex, pendingReaderPageIndex)
                         selectedStory.chapters.getOrNull(chapterIndex)?.let { ch ->
                             recordChapterVisit(selectedStory, ch, completed = false)
                         }
@@ -1426,9 +1366,12 @@ fun StoryVerseApp() {
                     },
                     onReadClick = {
                         if (appSettings.bookOpenAnimation) bookOpening = selectedStory
+                        // Marca onde a contagem de finais estava ao recomeçar; finais antigos não escondem mais o "Continuar".
+                        saveRestartBaseline(context, selectedStory.id, storyStats[selectedStory.id]?.endCount() ?: 0)
                         clearReadingProgress(context, selectedStory.id)
                         chapterIndex = 0
                         pendingReaderPageIndex = 0
+                        bookOpenFlips = 0
                         selectedStory.chapters.firstOrNull()?.let { first ->
                             recordChapterVisit(selectedStory, first, completed = first.isEnding || (!selectedStory.chapters.any { it.choices.isNotEmpty() || it.isEnding } && selectedStory.chapters.size == 1))
                         }
@@ -1452,6 +1395,7 @@ fun StoryVerseApp() {
                         if (appSettings.bookOpenAnimation) bookOpening = selectedStory
                         chapterIndex = index
                         pendingReaderPageIndex = 0
+                        bookOpenFlips = bookRiffleFlips(index, 0)
                         val isChoiceStory = selectedStory.isChoiceStory
                         selectedStory.chapters.getOrNull(index)?.let { chapter ->
                             val isStandardFinal = !isChoiceStory && index == selectedStory.chapters.lastIndex
@@ -1743,6 +1687,18 @@ fun StoryVerseApp() {
                         appSettings = appSettings.copy(readerMode = mode)
                         saveAppSettings(context, appSettings)
                     },
+                    readerOrientation = appSettings.readerOrientation,
+                    onReaderOrientationChange = { o ->
+                        appSettings = appSettings.copy(readerOrientation = o)
+                        saveAppSettings(context, appSettings)
+                    },
+                    readerDualPage = appSettings.readerDualPage,
+                    onReaderDualPageChange = { d ->
+                        appSettings = appSettings.copy(readerDualPage = d)
+                        saveAppSettings(context, appSettings)
+                    },
+                    fullscreen = readerFullscreen,
+                    onFullscreenChange = { readerFullscreen = it },
                     readerFontFamily = appSettings.readerFontFamily,
                     onReaderFontFamilyChange = { ff ->
                         appSettings = appSettings.copy(readerFontFamily = ff)
@@ -1812,7 +1768,14 @@ fun StoryVerseApp() {
     }
     LaunchedEffect(currentScreen) { if (currentScreen != AppScreen.READER) bookOpening = null }
     bookOpening?.let { opening ->
-        if (currentScreen == AppScreen.READER) BookOpenOverlay(story = opening, onFinished = { bookOpening = null })
+        if (currentScreen == AppScreen.READER) {
+            BookOpenOverlay(
+                story = opening,
+                pageFlips = bookOpenFlips,
+                theme = readerThemeColors(appSettings.readerThemeId).withTextColor(appSettings.readerTextColor),
+                onFinished = { bookOpening = null }
+            )
+        }
     }
     txtChoiceRequest?.let { request ->
         ExternalTxtChoiceDialog(

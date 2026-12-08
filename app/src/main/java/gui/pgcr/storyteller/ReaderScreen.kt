@@ -1,130 +1,59 @@
 package gui.pgcr.storyteller
 
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.Key
 import androidx.compose.material3.Text // texto original: o leitor fica sem contorno
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 
-import android.os.Bundle
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.security.SecureRandom
-import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
-import javax.crypto.AEADBadTagException
-import javax.crypto.Cipher
-import javax.crypto.CipherOutputStream
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.lifecycleScope
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.ParagraphStyle
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import gui.pgcr.storyteller.ui.theme.MyComposeApplicationTheme
-import io.github.jan.supabase.auth.status.SessionStatus
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 private fun ChapterInlineImage(image: ChapterImage, theme: ReaderThemeColors, fontFamily: FontFamily) {
@@ -214,6 +143,13 @@ internal fun ReaderScreen(
     onReaderTextColorChange: (Long) -> Unit = {},
     readerMode: String,
     onReaderModeChange: (String) -> Unit,
+    readerOrientation: String = READER_ORIENTATION_PORTRAIT,
+    onReaderOrientationChange: (String) -> Unit = {},
+    readerDualPage: Boolean = false,
+    onReaderDualPageChange: (Boolean) -> Unit = {},
+    /** Tela cheia: some a barra do app e os botões; as barras do sistema continuam. */
+    fullscreen: Boolean = false,
+    onFullscreenChange: (Boolean) -> Unit = {},
     readerFontFamily: String,
     onReaderFontFamilyChange: (String) -> Unit,
     onPrevious: () -> Unit,
@@ -231,6 +167,19 @@ internal fun ReaderScreen(
     val context = LocalContext.current
     val chapter = story.chapters[chapterIndex]
     val scrollState = rememberScrollState()
+
+    // Orientação escolhida (retrato por padrão) vale enquanto o leitor está aberto.
+    ApplyReaderOrientation(readerOrientation)
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    // Página dupla: só em paisagem e no modo paginado. Cada "virada" avança duas páginas.
+    val dualActive = readerMode == "paginated" && readerDualPage && isLandscape
+    val pageStep = if (dualActive) 2 else 1
+    val fullscreenNow by rememberUpdatedState(fullscreen)
+    val onFullscreenChangeNow by rememberUpdatedState(onFullscreenChange)
+    val toggleFullscreen: () -> Unit = { onFullscreenChangeNow(!fullscreenNow) }
+    // Em tela cheia o voltar do sistema primeiro sai da tela cheia.
+    BackHandler(enabled = fullscreen) { onFullscreenChange(false) }
     val theme = readerThemeColors(readerThemeId).withTextColor(readerTextColor)
     val fontFamily = remember(readerFontFamily) { resolveFontFamily(readerFontFamily, loadCustom = true, context = context) }
     var showReaderMenu by remember { mutableStateOf(false) }
@@ -256,14 +205,15 @@ internal fun ReaderScreen(
     val quoteHorizontalPx = with(density) { (QUOTE_PAD_H_DP * 2).dp.toPx() }
     val quoteVerticalPx = with(density) { (QUOTE_PAD_V_DP * 2).dp.toPx() }
     val gutterDp = if (commentsEnabled) readerGutterDp(pageMarginDp) else 0f
-    val pages: List<ReaderPage> = remember(chapter.body, chapter.images, fontSize, readerMode, readerFontFamily, pageContainerSize, lineHeightMult, pageMarginDp) {
+    val pages: List<ReaderPage> = remember(chapter.body, chapter.images, fontSize, readerMode, readerFontFamily, pageContainerSize, lineHeightMult, pageMarginDp, dualActive) {
         val textPages = if (readerMode != "paginated") {
             listOf(ReaderPage(listOf(ReaderBlock(chapter.body, 0, false))))
         } else if (pageContainerSize.width <= 0 || pageContainerSize.height <= 0) {
             paginateTextFallback(chapter.body, charsPerPage = (420 * (18f / fontSize)).toInt().coerceIn(180, 750))
                 .map { ReaderPage(listOf(ReaderBlock(it, 0, false))) }
         } else {
-            val availableWidth = (pageContainerSize.width - marginPx * 2f).toInt().coerceAtLeast(120)
+            // Em página dupla cada página ocupa metade da largura.
+            val availableWidth = (pageContainerSize.width / pageStep - marginPx * 2f).toInt().coerceAtLeast(120)
             val availableHeight = (pageContainerSize.height - verticalPadPx).toInt().coerceAtLeast(120)
             paginateReaderBlocks(
                 body = chapter.body,
@@ -288,6 +238,7 @@ internal fun ReaderScreen(
     var pickerSize by remember(chapter.id) { mutableStateOf(ExcerptSize.SENTENCE) }
     var showCuriosities by remember(chapter.id) { mutableStateOf(false) }
     val hitMap = remember(chapter.id, readerMode) { PageHitMap() }
+    val hitMapRight = remember(chapter.id, readerMode) { PageHitMap() }
     var overlayRoot by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var overlayWidth by remember { mutableStateOf(0f) }
     val onLongPressText: ((Int) -> Unit)? = if (commentsEnabled) { offset -> pickerOffset = offset } else null
@@ -306,12 +257,33 @@ internal fun ReaderScreen(
         }
     }
 
+    // Ao entrar em página dupla, a página da esquerda é sempre uma de índice par.
+    LaunchedEffect(dualActive) { if (dualActive && pageIndex % 2 != 0) pageIndex-- }
+
+    // Girar a tela, entrar/sair da tela cheia ou mudar a fonte repagina o capítulo: guarda a posição de leitura
+    // (onde começa a página atual no texto) e, depois de repaginar, volta para a página que contém esse ponto.
+    var anchorBodyStart by remember(chapter.id) { mutableStateOf(0) }
+    var anchoredPages by remember(chapter.id) { mutableStateOf<List<ReaderPage>?>(null) }
+    LaunchedEffect(pages, pageIndex) {
+        if (readerMode != "paginated" || pageContainerSize.width <= 0) return@LaunchedEffect
+        if (anchoredPages === pages) {
+            pages.getOrNull(pageIndex)?.blocks?.firstOrNull()?.let { anchorBodyStart = it.bodyStart }
+        } else {
+            if (anchoredPages != null) {
+                val target = pages.indexOfLast { it.blocks.isNotEmpty() && it.blocks.first().bodyStart <= anchorBodyStart }
+                    .coerceAtLeast(0)
+                pageIndex = if (dualActive) target - target % 2 else target
+            }
+            anchoredPages = pages
+        }
+    }
+
     // --- Avanço controlado: só passa de capítulo depois de chegar ao fim dele (ou ao fazer uma escolha) ---
     LaunchedEffect(chapterIndex) { scrollState.scrollTo(0) }
     val scrollAtEnd by remember {
         derivedStateOf { scrollState.maxValue != Int.MAX_VALUE && scrollState.value >= scrollState.maxValue - 48 }
     }
-    val atChapterEnd = if (readerMode == "paginated") pageIndex >= pages.lastIndex else scrollAtEnd
+    val atChapterEnd = if (readerMode == "paginated") pageIndex >= (pages.lastIndex - (pageStep - 1)).coerceAtLeast(0) else scrollAtEnd
     val latestAtChapterEnd by rememberUpdatedState(atChapterEnd)
     var finishedChapters by remember(story.id) { mutableStateOf(setOf<String>()) }
     LaunchedEffect(chapter.id, atChapterEnd) {
@@ -355,10 +327,55 @@ internal fun ReaderScreen(
     var curlDirection by remember { mutableStateOf(1) } // 1 frente, -1 trás
     var curlTouchYRatio by remember { mutableStateOf(0.55f) }
 
+    // Em tela cheia não há botões "Anterior/Próximo": virar a página além do fim/início muda de capítulo
+    // (ou, se há escolhas, sai da tela cheia para mostrá-las).
+    val endHasChoices = chapter.choices.isNotEmpty() && !chapter.isEnding
+    val endIsFinal = !endHasChoices && (chapter.isEnding || chapterIndex >= story.chapters.lastIndex)
+    fun advancePastEnd() {
+        when {
+            endHasChoices -> onFullscreenChangeNow(false)
+            endIsFinal -> onFinishChapter()
+            else -> onNext()
+        }
+    }
+    fun retreatBeforeStart() {
+        if (canGoBack || (!story.isChoiceStory && chapterIndex > 0)) onPrevious()
+    }
+    // Modo contínuo em tela cheia: ao chegar ao fim da rolagem, volta a mostrar os botões.
+    LaunchedEffect(scrollAtEnd, fullscreen) {
+        if (fullscreen && readerMode != "paginated" && scrollAtEnd && scrollState.maxValue > 0 && scrollState.maxValue != Int.MAX_VALUE) {
+            onFullscreenChange(false)
+        }
+    }
+
+    // Página dupla: uma folha inteira vira em cima da outra, em torno da lombada (como num livro aberto).
+    // flip: 0 = parado, 1 = folha totalmente virada. flipDir: 1 = avançar (folha da direita vai para a esquerda),
+    // -1 = voltar. flipBase guarda a página da esquerda de quando a virada começou, para o desenho não depender
+    // do momento exato em que pageIndex muda no fim da animação.
+    val flip = remember { Animatable(0f) }
+    var flipDir by remember { mutableStateOf(1) }
+    var flipBase by remember { mutableStateOf(0) }
+    fun canFlip(forward: Boolean) = if (forward) pageIndex + 2 <= pages.lastIndex else pageIndex > 0
+    fun animateSpread(forward: Boolean) {
+        if (flip.isRunning) return
+        if (!canFlip(forward)) {
+            if (fullscreenNow) { if (forward) advancePastEnd() else retreatBeforeStart() }
+            return
+        }
+        coroutineScope.launch {
+            flipDir = if (forward) 1 else -1
+            flipBase = pageIndex
+            flip.snapTo(0.001f)
+            flip.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+            pageIndex = if (forward) pageIndex + 2 else (pageIndex - 2).coerceAtLeast(0)
+            flip.snapTo(0f)
+        }
+    }
+
     fun animatePageTurn(forward: Boolean, startYRatio: Float = 0.55f) {
         if (curlAnim.isRunning) return
         if (forward) {
-            if (pageIndex >= pages.lastIndex) return
+            if (pageIndex >= pages.lastIndex) { if (fullscreenNow) advancePastEnd(); return }
             coroutineScope.launch {
                 curlDirection = 1
                 curlTouchYRatio = startYRatio
@@ -368,7 +385,7 @@ internal fun ReaderScreen(
                 curlAnim.snapTo(0f)
             }
         } else {
-            if (pageIndex <= 0) return
+            if (pageIndex <= 0) { if (fullscreenNow) retreatBeforeStart(); return }
             coroutineScope.launch {
                 curlDirection = -1
                 curlTouchYRatio = startYRatio
@@ -380,9 +397,58 @@ internal fun ReaderScreen(
         }
     }
 
+    // ---- Controle remoto, teclado e mouse (modo TV) ----
+    // O foco fica na área de leitura; dali: setas esquerda/direita (ou PageUp/PageDown/Espaço) viram a página,
+    // OK/Enter entra e sai da tela cheia, e no modo contínuo cima/baixo rolam o texto. Fora da área de leitura
+    // (nos botões) as setas navegam normalmente entre os botões.
+    val readerFocus = remember { FocusRequester() }
+    var readerAreaFocused by remember { mutableStateOf(false) }
+    fun turnPage(forward: Boolean) {
+        if (dualActive) animateSpread(forward) else animatePageTurn(forward)
+    }
+    fun scrollReader(down: Boolean, fraction: Float) {
+        val step = with(density) { configuration.screenHeightDp.dp.toPx() } * fraction
+        coroutineScope.launch { scrollState.animateScrollBy(if (down) step else -step) }
+    }
+    fun handleReaderKey(event: KeyEvent): Boolean {
+        if (event.type != KeyEventType.KeyDown) return false
+        val key = event.key
+        val paginated = readerMode == "paginated"
+        val forwardKey = key == Key.DirectionRight || key == Key.PageDown || key == Key.Spacebar
+        val backKey = key == Key.DirectionLeft || key == Key.PageUp
+        return when {
+            key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter -> {
+                if (event.nativeKeyEvent.repeatCount == 0) toggleFullscreen()
+                true
+            }
+            paginated && forwardKey -> { turnPage(true); true }
+            paginated && backKey -> { turnPage(false); true }
+            // Modo contínuo: setas rolam; no fim/início deixa o foco seguir para os botões.
+            !paginated && (key == Key.DirectionDown || key == Key.PageDown || key == Key.Spacebar) ->
+                if (scrollAtEnd) false else { scrollReader(true, if (key == Key.DirectionDown) 0.3f else 0.8f); true }
+            !paginated && (key == Key.DirectionUp || key == Key.PageUp) ->
+                if (scrollState.value <= 0) false else { scrollReader(false, if (key == Key.DirectionUp) 0.3f else 0.8f); true }
+            else -> false
+        }
+    }
+    val keyArea = Modifier
+        .focusRequester(readerFocus)
+        .onFocusChanged { readerAreaFocused = it.isFocused }
+        .focusable()
+        .then(
+            if (readerMode == "paginated") {
+                Modifier.onWheelTurn(pageIndex * 2 + (if (dualActive) 1 else 0), { turnPage(true) }, { turnPage(false) })
+            } else Modifier
+        )
+    // Ao abrir o leitor, ao mudar de modo ou ao entrar/sair da tela cheia (os botões somem), o foco volta para a leitura.
+    LaunchedEffect(fullscreen, readerMode, dualActive, chapterIndex) {
+        runCatching { readerFocus.requestFocus() }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .onPreviewKeyEvent { event -> if (readerAreaFocused) handleReaderKey(event) else false }
             // Temas com foto: a foto é pintada pelo Scaffold (cobrindo também barras de cima e de baixo).
             .then(if (theme.backgroundRes != null) Modifier else Modifier.readerBackground(theme))
             .graphicsLayer {
@@ -391,13 +457,201 @@ internal fun ReaderScreen(
                 alpha = 1f - kotlin.math.abs(t) * 1.2f
             }
     ) {
-        if (readerMode == "paginated") {
+        if (readerMode == "paginated" && dualActive) {
+            // ---- Página dupla: livro aberto, duas páginas lado a lado ----
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp, vertical = 2.dp)
                     .onSizeChanged { pageContainerSize = it }
+                    .then(keyArea)
+            ) {
+                val flipP = flip.value
+                val flipping = flipP > 0.001f
+                // Durante a virada o desenho usa a página de quando ela começou (flipBase), não pageIndex.
+                val base = if (flipping) flipBase else pageIndex
+                val forwardFlip = flipDir == 1
+                val curLeft = pages.getOrElse(base) { EMPTY_READER_PAGE }
+                val curRight = pages.getOrElse(base + 1) { EMPTY_READER_PAGE }
+
+                if (!flipping) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            BookSheetCard(
+                                page = curLeft, marks = excerptMarks, showGutter = commentsEnabled, hit = hitMap,
+                                fontSize = fontSize, lineHeightMult = lineHeightMult, pageMarginDp = pageMarginDp,
+                                fontFamily = fontFamily, theme = theme, shadowIntensity = 0f
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            BookSheetCard(
+                                page = curRight, marks = excerptMarks, showGutter = commentsEnabled, hit = hitMapRight,
+                                fontSize = fontSize, lineHeightMult = lineHeightMult, pageMarginDp = pageMarginDp,
+                                fontFamily = fontFamily, theme = theme, shadowIntensity = 0f
+                            )
+                        }
+                    }
+                } else {
+                    // Avançar: a folha da direita (frente = página direita atual, verso = próxima página esquerda)
+                    // gira para a esquerda e revela a próxima página direita. Voltar é o movimento contrário.
+                    val underLeft = if (forwardFlip) curLeft else pages.getOrElse(base - 2) { EMPTY_READER_PAGE }
+                    val underRight = if (forwardFlip) pages.getOrElse(base + 3) { EMPTY_READER_PAGE } else curRight
+                    val sheetFront = if (forwardFlip) curRight else curLeft
+                    val sheetBack = if (forwardFlip) pages.getOrElse(base + 2) { EMPTY_READER_PAGE }
+                                    else pages.getOrElse(base - 1) { EMPTY_READER_PAGE }
+                    // A página que está sendo revelada recebe sombra da folha, que some conforme ela se afasta.
+                    val revealShade = (1f - flipP) * 0.3f
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            BookSheetCard(
+                                page = underLeft, fontSize = fontSize, lineHeightMult = lineHeightMult,
+                                pageMarginDp = pageMarginDp, fontFamily = fontFamily, theme = theme,
+                                shadowIntensity = if (forwardFlip) 0f else revealShade
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            BookSheetCard(
+                                page = underRight, fontSize = fontSize, lineHeightMult = lineHeightMult,
+                                pageMarginDp = pageMarginDp, fontFamily = fontFamily, theme = theme,
+                                shadowIntensity = if (forwardFlip) revealShade else 0f
+                            )
+                        }
+                    }
+                    // A folha girando: ocupa a metade de onde sai e gira em torno da lombada.
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (forwardFlip) Spacer(Modifier.weight(1f).fillMaxHeight())
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    transformOrigin = TransformOrigin(if (forwardFlip) 0f else 1f, 0.5f)
+                                    rotationY = (if (forwardFlip) -180f else 180f) * flipP
+                                    cameraDistance = 14f * this.density
+                                }
+                        ) {
+                            if (flipP < 0.5f) {
+                                BookSheetCard(
+                                    page = sheetFront, fontSize = fontSize, lineHeightMult = lineHeightMult,
+                                    pageMarginDp = pageMarginDp, fontFamily = fontFamily, theme = theme,
+                                    shadowIntensity = 0f
+                                )
+                            } else {
+                                // Verso da folha: passou de 90°, então o conteúdo é desvirado para ler normalmente.
+                                Box(modifier = Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }) {
+                                    BookSheetCard(
+                                        page = sheetBack, fontSize = fontSize, lineHeightMult = lineHeightMult,
+                                        pageMarginDp = pageMarginDp, fontFamily = fontFamily, theme = theme,
+                                        shadowIntensity = 0f
+                                    )
+                                }
+                            }
+                            // A folha escurece quando está de lado (menos luz de frente).
+                            Box(
+                                modifier = Modifier.fillMaxSize().background(
+                                    Color.Black.copy(alpha = kotlin.math.sin(Math.PI * flipP).toFloat() * 0.32f)
+                                )
+                            )
+                        }
+                        if (!forwardFlip) Spacer(Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+                // Lombada: sombra suave no encontro das duas páginas.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxHeight()
+                        .width(28.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.22f), Color.Transparent)
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { c ->
+                            overlayRoot = c.positionInRoot()
+                            overlayWidth = c.size.width.toFloat()
+                        }
+                        .pointerInput(pageIndex, pages.size, chapterIndex, commentsEnabled, excerptMarks) {
+                            detectTapGestures(onLongPress = { offset ->
+                                if (commentsEnabled) {
+                                    val map = if (offset.x < size.width / 2f) hitMap else hitMapRight
+                                    map.bodyOffsetAt(overlayRoot.x + offset.x, overlayRoot.y + offset.y, 48.dp.toPx())
+                                        ?.let { pickerOffset = it }
+                                }
+                            }) { offset ->
+                                val w = size.width.coerceAtLeast(1).toFloat()
+                                val pageW = w / 2f
+                                val xInPage = if (offset.x < pageW) offset.x else offset.x - pageW
+                                val map = if (offset.x < pageW) hitMap else hitMapRight
+                                val mark = if (commentsEnabled && xInPage >= pageW - (pageMarginDp + 18f).dp.toPx())
+                                    map.markAt(overlayRoot.y + offset.y, excerptMarks, 28.dp.toPx()) else null
+                                if (mark != null) { onMarkClick(mark); return@detectTapGestures }
+                                when {
+                                    offset.x <= w * READER_EDGE_TAP_FRACTION -> animateSpread(false)
+                                    offset.x >= w * (1f - READER_EDGE_TAP_FRACTION) -> animateSpread(true)
+                                    else -> toggleFullscreen()
+                                }
+                            }
+                        }
+                        .pointerInput(pageIndex, pages.size, chapterIndex) {
+                            // Arrastar acompanha o dedo: a folha vira junto; soltar depois de ~30% termina a virada.
+                            var total = 0f
+                            var dir = 0
+                            detectHorizontalDragGestures(
+                                onDragStart = { total = 0f; dir = 0 },
+                                onHorizontalDrag = { change, amount ->
+                                    change.consume()
+                                    if (flip.isRunning && dir == 0) return@detectHorizontalDragGestures
+                                    total += amount
+                                    if (dir == 0 && kotlin.math.abs(total) > 14f) {
+                                        if (total < 0f && canFlip(true)) {
+                                            dir = 1; flipDir = 1; flipBase = pageIndex
+                                        } else if (total > 0f && canFlip(false)) {
+                                            dir = -1; flipDir = -1; flipBase = pageIndex
+                                        }
+                                    }
+                                    if (dir != 0) {
+                                        val p = (kotlin.math.abs(total) / (size.width * 0.8f)).coerceIn(0.001f, 1f)
+                                        coroutineScope.launch { flip.snapTo(p) }
+                                    }
+                                },
+                                onDragEnd = {
+                                    val started = dir
+                                    val progressNow = flip.value
+                                    coroutineScope.launch {
+                                        if (started != 0) {
+                                            if (progressNow > 0.3f) {
+                                                flip.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+                                                pageIndex = if (started == 1) pageIndex + 2 else (pageIndex - 2).coerceAtLeast(0)
+                                                flip.snapTo(0f)
+                                            } else {
+                                                flip.animateTo(0f, tween(200))
+                                            }
+                                        } else if (fullscreenNow) {
+                                            // Em tela cheia, arrastar além do fim/início do capítulo muda de capítulo.
+                                            val threshold = 60.dp.toPx()
+                                            if (total <= -threshold) advancePastEnd() else if (total >= threshold) retreatBeforeStart()
+                                        }
+                                    }
+                                },
+                                onDragCancel = { coroutineScope.launch { flip.animateTo(0f, tween(160)) } }
+                            )
+                        }
+                )
+            }
+        } else if (readerMode == "paginated") {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
+                    .onSizeChanged { pageContainerSize = it }
+                    .then(keyArea)
             ) {
                 val progress = curlAnim.value
                 val reverse = curlDirection == -1
@@ -490,8 +744,9 @@ internal fun ReaderScreen(
                                     hitMap.markAt(overlayRoot.y + offset.y, excerptMarks, 28.dp.toPx()) else null
                                 if (mark != null) { onMarkClick(mark); return@detectTapGestures }
                                 when {
-                                    offset.x <= w * 0.25f -> animatePageTurn(false, yRatio)
-                                    offset.x >= w * 0.75f -> animatePageTurn(true, yRatio)
+                                    offset.x <= w * READER_EDGE_TAP_FRACTION -> animatePageTurn(false, yRatio)
+                                    offset.x >= w * (1f - READER_EDGE_TAP_FRACTION) -> animatePageTurn(true, yRatio)
+                                    else -> toggleFullscreen()
                                 }
                             }
                         }
@@ -556,8 +811,8 @@ internal fun ReaderScreen(
                                             else -> {
                                                 // Toque simples nas faixas laterais (~22% cada lado)
                                                 val w = size.width.toFloat()
-                                                val leftZone = w * 0.22f
-                                                val rightZone = w * 0.78f
+                                                val leftZone = w * READER_EDGE_TAP_FRACTION
+                                                val rightZone = w * (1f - READER_EDGE_TAP_FRACTION)
                                                 when {
                                                     dragStartX <= leftZone -> animatePageTurn(false, curlTouchYRatio)
                                                     dragStartX >= rightZone -> animatePageTurn(true, curlTouchYRatio)
@@ -577,6 +832,8 @@ internal fun ReaderScreen(
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .then(keyArea)
+                    .onMiddleTap(from = READER_EDGE_TAP_FRACTION, to = 1f - READER_EDGE_TAP_FRACTION) { toggleFullscreen() }
                     .verticalScroll(scrollState)
                     .padding(start = pageMarginDp.dp, end = (pageMarginDp - gutterDp).coerceAtLeast(0f).dp, top = 8.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -621,6 +878,7 @@ internal fun ReaderScreen(
             }
         }
 
+        if (!fullscreen) {
         if (chapter.curiosities.isNotBlank()) {
             TextButton(
                 onClick = { showCuriosities = true },
@@ -643,7 +901,8 @@ internal fun ReaderScreen(
 
             if (readerMode == "paginated") {
                 Text(
-                    "${pageIndex + 1} / ${pages.size.coerceAtLeast(1)}",
+                    if (dualActive) "${pageIndex + 1}–${minOf(pageIndex + 2, pages.size).coerceAtLeast(1)} / ${pages.size.coerceAtLeast(1)}"
+                    else "${pageIndex + 1} / ${pages.size.coerceAtLeast(1)}",
                     color = theme.secondary,
                     fontSize = 13.sp,
                     fontFamily = fontFamily
@@ -694,6 +953,7 @@ internal fun ReaderScreen(
                 }
             }
         }
+        } // fim de !fullscreen
     }
 
     if (showCuriosities) {
@@ -804,6 +1064,14 @@ internal fun ReaderScreen(
                             label = { Text("Paginado") }
                         )
                     }
+                    ReaderDisplayOptions(
+                        orientation = readerOrientation,
+                        onOrientationChange = onReaderOrientationChange,
+                        dualPage = readerDualPage,
+                        onDualPageChange = onReaderDualPageChange,
+                        paginated = readerMode == "paginated"
+                    )
+                    Text("Dica: toque no meio da tela para ler em tela cheia.", color = SecondaryText, fontSize = 11.sp)
                 }
             },
             confirmButton = {
