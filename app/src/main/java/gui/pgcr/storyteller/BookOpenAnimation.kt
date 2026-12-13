@@ -1,13 +1,12 @@
 package gui.pgcr.storyteller
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import android.graphics.Bitmap
-import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -33,11 +32,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,11 +51,11 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun BookOpenOverlay(story: Story, pageFlips: Int = 0, theme: ReaderThemeColors? = null, onFinished: () -> Unit) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val density = LocalDensity.current.density
     val finished by rememberUpdatedState(onFinished)
     var loaded by remember(story.id) { mutableStateOf(false) }
-    val bitmap by produceState<Bitmap?>(initialValue = null, story.coverImageUri) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, story.coverImageUri) {
         val uri = story.coverImageUri
         value = if (uri.isNullOrBlank()) null else withContext(Dispatchers.IO) { decodeStoredImage(context, uri, 1280) }
         loaded = true
@@ -72,7 +69,7 @@ internal fun BookOpenOverlay(story: Story, pageFlips: Int = 0, theme: ReaderThem
     LaunchedEffect(loaded) {
         if (!loaded) return@LaunchedEffect
         // Quem desligou as animações do sistema não vê a capa girar: o leitor aparece direto.
-        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val scale = context.systemAnimationScale()
         if (scale == 0f) {
             finished()
             return@LaunchedEffect
@@ -124,7 +121,7 @@ internal fun BookOpenOverlay(story: Story, pageFlips: Int = 0, theme: ReaderThem
             val cover = bitmap
             if (cover != null) {
                 Image(
-                    bitmap = cover.asImageBitmap(),
+                    bitmap = cover,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop

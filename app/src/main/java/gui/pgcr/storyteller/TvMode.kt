@@ -46,19 +46,19 @@ internal val TV_MODE_OPTIONS = listOf(TV_MODE_AUTO to "Automático", TV_MODE_ON 
 /** Ligado quando o app roda em modo TV (por dispositivo ou pela configuração). */
 internal val tvModeState = mutableStateOf(false)
 
-internal fun isTelevisionDevice(context: Context): Boolean {
+internal fun isTelevisionDevice(context: PlatformContext): Boolean {
     val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
     if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
     return context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 }
 
-internal fun resolveTvMode(context: Context, setting: String): Boolean = when (setting) {
+internal fun resolveTvMode(context: PlatformContext, setting: String): Boolean = when (setting) {
     TV_MODE_ON -> true
     TV_MODE_OFF -> false
     else -> isTelevisionDevice(context)
 }
 
-internal fun applyTvMode(context: Context, settings: AppSettings) {
+internal fun applyTvMode(context: PlatformContext, settings: AppSettings) {
     tvModeState.value = resolveTvMode(context, settings.tvMode)
 }
 

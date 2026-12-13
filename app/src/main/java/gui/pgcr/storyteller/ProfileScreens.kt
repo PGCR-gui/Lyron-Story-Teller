@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -360,7 +359,7 @@ internal fun ManagePostedScreen(
     var pendingUnpublish by remember { mutableStateOf<RemoteStory?>(null) }
     var unpublishing by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableStateOf(0) }
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val myId = currentUserId()
 
     LaunchedEffect(refreshTick, isLoggedIn) {

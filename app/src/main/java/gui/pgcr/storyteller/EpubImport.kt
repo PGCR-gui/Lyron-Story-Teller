@@ -1,7 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
-import android.net.Uri
 import android.util.Base64
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
@@ -37,12 +35,12 @@ private const val MAX_EPUB_TOTAL_IMAGE_BYTES = 48L * 1024 * 1024
  * Importa um arquivo .epub como história somente leitura.
  * Extrai título, autor, descrição, capa, capítulos (texto + imagens) e títulos do TOC quando possível.
  */
-internal fun importStoryFromEpub(context: Context, uri: Uri): Story {
-    val stagingDir = File(context.cacheDir, "epub_import_${UUID.randomUUID()}").apply { mkdirs() }
+internal fun importStoryFromEpub(context: PlatformContext, uri: PlatformUri): Story {
+    val stagingDir = File(context.appCacheDir(), "epub_import_${UUID.randomUUID()}").apply { mkdirs() }
     val importedFiles = mutableListOf<File>()
     try {
         val epubFile = File(stagingDir, "book.epub")
-        context.contentResolver.openInputStream(uri)?.use { input ->
+        context.openInput(uri)?.use { input ->
             FileOutputStream(epubFile).use { output ->
                 copyStreamBounded(input, output, MAX_EPUB_FILE_BYTES)
             }
@@ -66,7 +64,7 @@ internal fun importStoryFromEpub(context: Context, uri: Uri): Story {
         // Títulos do índice (NCX ou nav.xhtml)
         val tocTitles = parseTocTitles(entries, opf, opfDir)
 
-        val mediaDir = File(context.filesDir, "lyr_story_media").apply { mkdirs() }
+        val mediaDir = File(context.appFilesDir(), "lyr_story_media").apply { mkdirs() }
         var totalImages = 0
         var totalImageBytes = 0L
 
@@ -79,7 +77,7 @@ internal fun importStoryFromEpub(context: Context, uri: Uri): Story {
             importedFiles.add(permanent)
             totalImages++
             totalImageBytes += bytes.size
-            return Uri.fromFile(permanent).toString()
+            return platformUriFromFile(permanent).toString()
         }
 
         var coverUri: String? = null
@@ -189,8 +187,8 @@ internal fun importStoryFromEpub(context: Context, uri: Uri): Story {
     }
 }
 
-internal fun cleanupInterruptedEpubImports(context: Context) {
-    context.cacheDir.listFiles()
+internal fun cleanupInterruptedEpubImports(context: PlatformContext) {
+    context.appCacheDir().listFiles()
         ?.filter { it.isDirectory && it.name.startsWith("epub_import_") }
         ?.forEach { it.deleteRecursively() }
 }
@@ -208,7 +206,7 @@ internal fun epubFileName(title: String): String {
  * Exporta uma Story para EPUB 2 compatível (texto + capa + imagens de capítulo).
  * Formatação rica vira HTML simples (negrito/itálico/títulos).
  */
-internal fun exportStoryToEpub(context: Context, story: Story, output: OutputStream) {
+internal fun exportStoryToEpub(context: PlatformContext, story: Story, output: OutputStream) {
     require(story.chapters.isNotEmpty()) { "A história precisa de ao menos um capítulo." }
     require(story.chapters.size <= MAX_EPUB_CHAPTERS) { "Muitos capítulos para exportar em EPUB." }
 
@@ -381,7 +379,7 @@ private class EpubZipEntries(private val map: Map<String, ByteArray>) {
     fun entryBytes(path: String): ByteArray? {
         val normalized = normalizeZipPath(path)
         map[normalized]?.let { return it }
-        val decoded = normalizeZipPath(Uri.decode(normalized))
+        val decoded = normalizeZipPath(decodeUriComponent(normalized))
         map[decoded]?.let { return it }
         map.entries.firstOrNull {
             it.key.equals(normalized, ignoreCase = true) || it.key.equals(decoded, ignoreCase = true)
@@ -422,7 +420,7 @@ private fun normalizeZipPath(path: String): String =
     path.trim().removePrefix("/").replace('\\', '/')
 
 private fun resolveEpubPath(baseDir: String, href: String): String {
-    val clean = Uri.decode(decodeXmlEntities(href.substringBefore('#').substringBefore('?').trim()))
+    val clean = decodeUriComponent(decodeXmlEntities(href.substringBefore('#').substringBefore('?').trim()))
     if (clean.startsWith("/")) return normalizeZipPath(clean)
     val combined = if (baseDir.isEmpty()) clean else "$baseDir$clean"
     return normalizeZipPath(collapseDotSegments(combined))
@@ -524,9 +522,9 @@ private fun readStreamBounded(input: InputStream, maxBytes: Long): ByteArray {
     return out.toByteArray()
 }
 
-private fun readUriBytes(context: Context, uriString: String): ByteArray? {
+private fun readUriBytes(context: PlatformContext, uriString: String): ByteArray? {
     return runCatching {
-        val uri = Uri.parse(uriString)
+        val uri = parsePlatformUri(uriString)
         when (uri.scheme) {
             "file" -> {
                 val path = uri.path ?: return null
@@ -534,7 +532,7 @@ private fun readUriBytes(context: Context, uriString: String): ByteArray? {
                 if (!file.isFile || file.length() > MAX_EPUB_IMAGE_BYTES) return null
                 file.readBytes()
             }
-            "content" -> context.contentResolver.openInputStream(uri)?.use {
+            "content" -> context.openInput(uri)?.use {
                 readStreamBounded(it, MAX_EPUB_IMAGE_BYTES)
             }
             else -> null

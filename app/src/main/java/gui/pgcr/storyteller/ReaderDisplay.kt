@@ -1,9 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,14 +10,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -53,34 +47,6 @@ internal fun readerOrientationDescription(id: String): String = when (id) {
     READER_ORIENTATION_SENSOR -> "Gira pelo sensor, mesmo com a rotação automática do sistema desligada."
     READER_ORIENTATION_SYSTEM -> "Gira só se a rotação automática do sistema estiver ligada."
     else -> "Fixo em retrato (em pé). É o padrão."
-}
-
-/** Valor de ActivityInfo.SCREEN_ORIENTATION_* para cada modo. */
-internal fun readerOrientationRequested(id: String): Int = when (id) {
-    READER_ORIENTATION_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-    READER_ORIENTATION_SENSOR -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
-    READER_ORIENTATION_SYSTEM -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-    else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
-/**
- * Aplica a orientação escolhida enquanto o leitor está na tela e devolve o app ao comportamento normal
- * (segue o sistema) quando ele sai.
- */
-@Composable
-internal fun ApplyReaderOrientation(orientation: String) {
-    val context = LocalContext.current
-    DisposableEffect(orientation) {
-        val activity = context.findActivity()
-        activity?.requestedOrientation = readerOrientationRequested(orientation)
-        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-    }
 }
 
 /**

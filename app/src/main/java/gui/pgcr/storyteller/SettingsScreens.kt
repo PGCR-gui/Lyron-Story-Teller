@@ -1,9 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
@@ -18,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -413,7 +408,7 @@ internal fun SettingsContentScreen(
 
 @Composable
 internal fun SettingsAboutScreen() {
-    val aboutContext = LocalContext.current
+    val aboutContext = LocalPlatformContext.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -543,11 +538,7 @@ internal fun SettingsAboutScreen() {
                     fontWeight = FontWeight.SemiBold,
                     textDecoration = TextDecoration.Underline,
                     modifier = Modifier.clickable {
-                        runCatching {
-                            aboutContext.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(FLATICON_MAGNIFIC_URL))
-                            )
-                        }
+                        aboutContext.openUrl(FLATICON_MAGNIFIC_URL)
                     }
                 )
                 Text(
@@ -583,9 +574,7 @@ internal fun SettingsAboutScreen() {
                     fontWeight = FontWeight.SemiBold,
                     textDecoration = TextDecoration.Underline,
                     modifier = Modifier.clickable {
-                        runCatching {
-                            aboutContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MUSIC_PLAYER_URL)))
-                        }
+                        aboutContext.openUrl(MUSIC_PLAYER_URL)
                     }
                 )
             }
@@ -622,7 +611,7 @@ internal fun ProfileSettingsSection(
     onCheckUsername: suspend (String) -> Boolean?,
     onSave: (UserProfile) -> Unit
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     var fullName by remember(profile) { mutableStateOf(profile.fullName) }
     var nickname by remember(profile) { mutableStateOf(profile.nickname) }
     var username by remember(profile) { mutableStateOf(profile.username) }
@@ -635,7 +624,7 @@ internal fun ProfileSettingsSection(
     var publicWritten by remember(profile) { mutableStateOf(profile.publicWritten) }
     var publicFavorites by remember(profile) { mutableStateOf(profile.publicFavorites) }
 
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val photoPicker = rememberOpenFilePicker { uri ->
         if (uri != null) {
             retainImageReadPermission(context, uri)
             val local = importPickedAvatar(context, uri.toString())

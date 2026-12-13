@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -67,7 +66,7 @@ internal object CatalogStore {
     private var lastRefreshAt = 0L
 
     /** Chame ao abrir uma tela do catálogo. [force] ignora o intervalo mínimo entre atualizações (botão “Atualizar”). */
-    fun refresh(context: Context, force: Boolean = false) {
+    fun refresh(context: PlatformContext, force: Boolean = false) {
         val app = context.applicationContext
         if (!prefsLoaded) {
             prefsLoaded = true
@@ -109,7 +108,7 @@ internal object CatalogStore {
         }
     }
 
-    private fun applyFresh(app: Context, fresh: List<RemoteStory>) {
+    private fun applyFresh(app: PlatformContext, fresh: List<RemoteStory>) {
         val old = stories
         val oldById = old.mapNotNull { s -> s.id?.let { it to s } }.toMap()
         val freshIds = fresh.mapNotNull { it.id }.toSet()
@@ -131,7 +130,7 @@ internal object CatalogStore {
     }
 
     /** Remove uma história da lista na hora (depois de despublicar) e já grava no cache. */
-    fun removeLocally(context: Context, id: String?) {
+    fun removeLocally(context: PlatformContext, id: String?) {
         if (id == null) return
         val next = stories.filter { it.id != id }
         stories = next
@@ -152,7 +151,7 @@ internal object CatalogStore {
         removedCount = 0
     }
 
-    fun setViewPrefs(context: Context, prefs: CatalogViewPrefs) {
+    fun setViewPrefs(context: PlatformContext, prefs: CatalogViewPrefs) {
         viewPrefs = prefs
         saveCatalogViewPrefs(context.applicationContext, prefs)
     }
@@ -183,8 +182,8 @@ internal data class CatalogViewPrefs(
 
 private const val VIEW_PREFS_FILE = "catalog_view_prefs"
 
-internal fun loadCatalogViewPrefs(context: Context): CatalogViewPrefs {
-    val raw = context.getSharedPreferences(VIEW_PREFS_FILE, Context.MODE_PRIVATE)
+internal fun loadCatalogViewPrefs(context: PlatformContext): CatalogViewPrefs {
+    val raw = context.keyValueStore(VIEW_PREFS_FILE)
     val sort = runCatching { CatalogSort.valueOf(raw.getString("sort", "") ?: "") }.getOrDefault(CatalogSort.DATE)
     return CatalogViewPrefs(
         sort = sort,
@@ -193,8 +192,8 @@ internal fun loadCatalogViewPrefs(context: Context): CatalogViewPrefs {
     )
 }
 
-internal fun saveCatalogViewPrefs(context: Context, prefs: CatalogViewPrefs) {
-    context.getSharedPreferences(VIEW_PREFS_FILE, Context.MODE_PRIVATE).edit()
+internal fun saveCatalogViewPrefs(context: PlatformContext, prefs: CatalogViewPrefs) {
+    context.keyValueStore(VIEW_PREFS_FILE).edit()
         .putString("sort", prefs.sort.name)
         .putBoolean("ascending", prefs.ascending)
         .putBoolean("grid", prefs.grid)

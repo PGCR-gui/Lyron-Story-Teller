@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -15,7 +14,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,13 +45,13 @@ private val HANGMAN_LEVELS = listOf(
 
 internal data class HangmanStats(val played: Int = 0, val wins: Int = 0, val streak: Int = 0, val best: Int = 0)
 
-private fun loadHangmanStats(context: Context): HangmanStats {
-    val p = context.getSharedPreferences(HANGMAN_PREFS, Context.MODE_PRIVATE)
+private fun loadHangmanStats(context: PlatformContext): HangmanStats {
+    val p = context.keyValueStore(HANGMAN_PREFS)
     return HangmanStats(p.getInt("played", 0), p.getInt("wins", 0), p.getInt("streak", 0), p.getInt("best", 0))
 }
 
 /** Soma uma partida terminada às estatísticas e devolve o novo total. */
-private fun recordHangmanResult(context: Context, won: Boolean): HangmanStats {
+private fun recordHangmanResult(context: PlatformContext, won: Boolean): HangmanStats {
     val old = loadHangmanStats(context)
     val streak = if (won) old.streak + 1 else 0
     val updated = HangmanStats(
@@ -62,7 +60,7 @@ private fun recordHangmanResult(context: Context, won: Boolean): HangmanStats {
         streak = streak,
         best = maxOf(old.best, streak)
     )
-    context.getSharedPreferences(HANGMAN_PREFS, Context.MODE_PRIVATE).edit()
+    context.keyValueStore(HANGMAN_PREFS).edit()
         .putInt("played", updated.played)
         .putInt("wins", updated.wins)
         .putInt("streak", updated.streak)
@@ -71,17 +69,17 @@ private fun recordHangmanResult(context: Context, won: Boolean): HangmanStats {
     return updated
 }
 
-private fun loadHangmanLevel(context: Context): Int =
-    context.getSharedPreferences(HANGMAN_PREFS, Context.MODE_PRIVATE).getInt("level", 1).coerceIn(0, HANGMAN_LEVELS.size - 1)
+private fun loadHangmanLevel(context: PlatformContext): Int =
+    context.keyValueStore(HANGMAN_PREFS).getInt("level", 1).coerceIn(0, HANGMAN_LEVELS.size - 1)
 
-private fun saveHangmanLevel(context: Context, level: Int) {
-    context.getSharedPreferences(HANGMAN_PREFS, Context.MODE_PRIVATE).edit().putInt("level", level).apply()
+private fun saveHangmanLevel(context: PlatformContext, level: Int) {
+    context.keyValueStore(HANGMAN_PREFS).edit().putInt("level", level).apply()
 }
 
 private class HangmanSave(val word: GameWord, val guessed: List<Char>, val hint: Boolean)
 
-private fun loadHangman(context: Context): HangmanSave? {
-    val raw = context.getSharedPreferences(HANGMAN_PREFS, Context.MODE_PRIVATE).getString("current", null) ?: return null
+private fun loadHangman(context: PlatformContext): HangmanSave? {
+    val raw = context.keyValueStore(HANGMAN_PREFS).getString("current", null) ?: return null
     return runCatching {
         val o = JSONObject(raw)
         val key = o.getString("key")
@@ -95,8 +93,8 @@ private fun loadHangman(context: Context): HangmanSave? {
     }.getOrNull()
 }
 
-private fun saveHangman(context: Context, save: HangmanSave?) {
-    val edit = context.getSharedPreferences(HANGMAN_PREFS, Context.MODE_PRIVATE).edit()
+private fun saveHangman(context: PlatformContext, save: HangmanSave?) {
+    val edit = context.keyValueStore(HANGMAN_PREFS).edit()
     if (save == null) {
         edit.remove("current")
     } else {
@@ -115,7 +113,7 @@ private fun saveHangman(context: Context, save: HangmanSave?) {
 
 @Composable
 internal fun HangmanScreen(stories: List<Story>, onBack: () -> Unit) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     var index by remember { mutableStateOf<WordIndex?>(null) }
     var levelIndex by remember { mutableStateOf(loadHangmanLevel(context)) }
     var word by remember { mutableStateOf<GameWord?>(null) }

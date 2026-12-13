@@ -1,11 +1,6 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
 import android.graphics.Typeface
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -38,10 +32,10 @@ private val FONT_EXTENSIONS = setOf("ttf", "otf")
 
 internal data class CustomFont(val id: String, val label: String)
 
-private fun fontsDir(context: Context): File = File(context.filesDir, "fonts").apply { mkdirs() }
+private fun fontsDir(context: PlatformContext): File = File(context.appFilesDir(), "fonts").apply { mkdirs() }
 
 /** Fontes .ttf/.otf que o usuário carregou (guardadas no armazenamento privado do app). */
-internal fun listCustomFonts(context: Context): List<CustomFont> =
+internal fun listCustomFonts(context: PlatformContext): List<CustomFont> =
     fontsDir(context).listFiles { f -> f.isFile && f.extension.lowercase() in FONT_EXTENSIONS }
         ?.sortedBy { it.name.lowercase() }
         ?.map { CustomFont("$CUSTOM_FONT_PREFIX${it.name}", it.nameWithoutExtension) }
@@ -50,7 +44,7 @@ internal fun listCustomFonts(context: Context): List<CustomFont> =
 private val customFamilyCache = HashMap<String, FontFamily>()
 
 /** FontFamily de uma fonte carregada ("custom:<arquivo>"); null se o arquivo sumiu ou é inválido. */
-internal fun customFontFamily(context: Context, id: String): FontFamily? {
+internal fun customFontFamily(context: PlatformContext, id: String): FontFamily? {
     if (!id.startsWith(CUSTOM_FONT_PREFIX)) return null
     val name = id.removePrefix(CUSTOM_FONT_PREFIX).substringAfterLast('/')
     val file = File(fontsDir(context), name)
@@ -60,7 +54,7 @@ internal fun customFontFamily(context: Context, id: String): FontFamily? {
     return runCatching { FontFamily(Font(file)) }.getOrNull()?.also { customFamilyCache[key] = it }
 }
 
-internal fun deleteCustomFont(context: Context, id: String) {
+internal fun deleteCustomFont(context: PlatformContext, id: String) {
     val name = id.removePrefix(CUSTOM_FONT_PREFIX).substringAfterLast('/')
     runCatching { File(fontsDir(context), name).delete() }
     customFamilyCache.clear()
@@ -76,15 +70,8 @@ private fun looksLikeFont(file: File): Boolean {
 }
 
 /** Copia a fonte escolhida para o app. Devolve o id ("custom:<arquivo>") ou o motivo da falha. */
-internal fun importCustomFont(context: Context, uri: Uri): Result<String> {
-    val resolver = context.contentResolver
-    var displayName: String? = null
-    runCatching {
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) displayName = c.getString(0)
-        }
-    }
-    val raw = displayName ?: uri.lastPathSegment ?: "fonte.ttf"
+internal fun importCustomFont(context: PlatformContext, uri: PlatformUri): Result<String> {
+    val raw = displayNameOf(context, uri).ifBlank { "fonte.ttf" }
     val ext = raw.substringAfterLast('.', "").lowercase()
     if (ext !in FONT_EXTENSIONS) return Result.failure(IllegalArgumentException("Escolha um arquivo de fonte .ttf (ou .otf)."))
     val base = raw.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().take(48).ifBlank { "fonte" }
@@ -92,7 +79,7 @@ internal fun importCustomFont(context: Context, uri: Uri): Result<String> {
     val target = File(dir, "$base.$ext")
     val tmp = File(dir, "$base.tmp")
     return try {
-        val input = resolver.openInputStream(uri) ?: return Result.failure(IOException("Não foi possível abrir o arquivo."))
+        val input = context.openInput(uri) ?: return Result.failure(IOException("Não foi possível abrir o arquivo."))
         input.use { src ->
             tmp.outputStream().use { out ->
                 val buffer = ByteArray(16 * 1024)
@@ -125,10 +112,10 @@ internal fun CustomFontSection(
     selectedId: String,
     onSelect: (String) -> Unit
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     var fonts by remember { mutableStateOf(listCustomFonts(context)) }
     var error by remember { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val picker = rememberOpenFilePicker { uri ->
         if (uri != null) {
             importCustomFont(context, uri)
                 .onSuccess { id ->

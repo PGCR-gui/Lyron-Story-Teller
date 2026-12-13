@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -175,7 +174,7 @@ internal fun AuthorProfileScreen(
     onToast: (String) -> Unit,
     onMessage: (String) -> Unit
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -520,7 +519,7 @@ internal fun ExploreScreen(
     var tagFilter by remember { mutableStateOf<String?>(null) }
 
     // Catálogo online: a pesquisa precisa enxergar as histórias públicas, não só a biblioteca local.
-    val searchContext = LocalContext.current
+    val searchContext = LocalPlatformContext.current
     LaunchedEffect(Unit) { CatalogStore.refresh(searchContext) }
     val onlineStories = CatalogStore.stories
     val onlineLoading = CatalogStore.initialLoading && onlineStories.isEmpty()

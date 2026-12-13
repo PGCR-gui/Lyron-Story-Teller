@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
@@ -199,13 +198,13 @@ private const val WORD_PREFS = "lyron_word_game"
 
 internal data class WordGameStats(val played: Int = 0, val wins: Int = 0, val streak: Int = 0, val best: Int = 0)
 
-internal fun loadWordStats(context: Context): WordGameStats {
-    val p = context.getSharedPreferences(WORD_PREFS, Context.MODE_PRIVATE)
+internal fun loadWordStats(context: PlatformContext): WordGameStats {
+    val p = context.keyValueStore(WORD_PREFS)
     return WordGameStats(p.getInt("played", 0), p.getInt("wins", 0), p.getInt("streak", 0), p.getInt("best", 0))
 }
 
 /** Soma uma partida terminada às estatísticas e devolve o novo total. */
-internal fun recordWordResult(context: Context, won: Boolean): WordGameStats {
+internal fun recordWordResult(context: PlatformContext, won: Boolean): WordGameStats {
     val old = loadWordStats(context)
     val streak = if (won) old.streak + 1 else 0
     val updated = WordGameStats(
@@ -214,7 +213,7 @@ internal fun recordWordResult(context: Context, won: Boolean): WordGameStats {
         streak = streak,
         best = maxOf(old.best, streak)
     )
-    context.getSharedPreferences(WORD_PREFS, Context.MODE_PRIVATE).edit()
+    context.keyValueStore(WORD_PREFS).edit()
         .putInt("played", updated.played)
         .putInt("wins", updated.wins)
         .putInt("streak", updated.streak)
@@ -225,8 +224,8 @@ internal fun recordWordResult(context: Context, won: Boolean): WordGameStats {
 
 internal data class WordGameSave(val word: GameWord, val guesses: List<String>)
 
-internal fun loadWordGame(context: Context): WordGameSave? {
-    val raw = context.getSharedPreferences(WORD_PREFS, Context.MODE_PRIVATE).getString("current", null) ?: return null
+internal fun loadWordGame(context: PlatformContext): WordGameSave? {
+    val raw = context.keyValueStore(WORD_PREFS).getString("current", null) ?: return null
     return runCatching {
         val o = JSONObject(raw)
         val key = o.getString("key")
@@ -242,8 +241,8 @@ internal fun loadWordGame(context: Context): WordGameSave? {
     }.getOrNull()
 }
 
-internal fun saveWordGame(context: Context, save: WordGameSave?) {
-    val edit = context.getSharedPreferences(WORD_PREFS, Context.MODE_PRIVATE).edit()
+internal fun saveWordGame(context: PlatformContext, save: WordGameSave?) {
+    val edit = context.keyValueStore(WORD_PREFS).edit()
     if (save == null) {
         edit.remove("current")
     } else {
@@ -259,9 +258,9 @@ internal fun saveWordGame(context: Context, save: WordGameSave?) {
 }
 
 /** Último tamanho de palavra escolhido no Palavra da Estante (5 na primeira vez). */
-internal fun loadWordLength(context: Context): Int =
-    context.getSharedPreferences(WORD_PREFS, Context.MODE_PRIVATE).getInt("length", 5).takeIf { it in WORD_LENGTHS } ?: 5
+internal fun loadWordLength(context: PlatformContext): Int =
+    context.keyValueStore(WORD_PREFS).getInt("length", 5).takeIf { it in WORD_LENGTHS } ?: 5
 
-internal fun saveWordLength(context: Context, length: Int) {
-    context.getSharedPreferences(WORD_PREFS, Context.MODE_PRIVATE).edit().putInt("length", length).apply()
+internal fun saveWordLength(context: PlatformContext, length: Int) {
+    context.keyValueStore(WORD_PREFS).edit().putInt("length", length).apply()
 }

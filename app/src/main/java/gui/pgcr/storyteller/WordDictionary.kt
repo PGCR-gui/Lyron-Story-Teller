@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
 
 /** Maior palavra guardada no dicionário (a maior grade do caça-palavras tem 12 colunas). */
 internal const val DICT_MAX_LEN = 12
@@ -42,7 +41,7 @@ internal class WordDictionary private constructor(private val map: HashMap<Strin
         @Volatile
         private var cached: WordDictionary? = null
 
-        fun load(context: Context): WordDictionary {
+        fun load(context: PlatformContext): WordDictionary {
             cached?.let { return it }
             synchronized(lock) {
                 cached?.let { return it }

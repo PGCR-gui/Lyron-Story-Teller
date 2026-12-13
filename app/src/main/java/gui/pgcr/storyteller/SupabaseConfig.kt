@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.net.Uri
 import androidx.compose.runtime.mutableStateOf
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
@@ -195,7 +194,7 @@ suspend fun uploadCoverFile(path: String, bytes: ByteArray) {
 // Retorno do link de e-mail (confirmação de conta) → volta ao app já logado
 // ---------------------------------------------------------------------------
 
-fun isAuthCallbackUri(uri: Uri): Boolean =
+fun isAuthCallbackUri(uri: PlatformUri): Boolean =
     uri.scheme == AUTH_REDIRECT_SCHEME && uri.host == AUTH_REDIRECT_HOST
 
 /**
@@ -203,12 +202,12 @@ fun isAuthCallbackUri(uri: Uri): Boolean =
  * gui.pgcr.storyteller://login-callback#access_token=...&refresh_token=...&type=signup
  * Em caso de link vencido/usado, vem #error=...&error_description=...
  */
-suspend fun handleAuthCallback(uri: Uri): String {
+suspend fun handleAuthCallback(uri: PlatformUri): String {
     val params = HashMap<String, String>()
     fun readPairs(raw: String?) {
         raw.orEmpty().split("&").forEach { pair ->
             val index = pair.indexOf('=')
-            if (index > 0) params[pair.substring(0, index)] = Uri.decode(pair.substring(index + 1).replace('+', ' '))
+            if (index > 0) params[pair.substring(0, index)] = decodeUriComponent(pair.substring(index + 1).replace('+', ' '))
         }
     }
     readPairs(uri.encodedQuery)

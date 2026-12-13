@@ -1,9 +1,6 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.builtins.ListSerializer
@@ -22,10 +19,10 @@ internal val catalogOffline = mutableStateOf(false)
 
 private val cacheJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-private fun cacheRoot(context: Context): File = File(context.filesDir, "offline_cache").apply { mkdirs() }
-private fun catalogFile(context: Context): File = File(cacheRoot(context), "catalog.json")
-private fun coversDir(context: Context): File = File(cacheRoot(context), "covers").apply { mkdirs() }
-private fun lyrDir(context: Context): File = File(cacheRoot(context), "lyr").apply { mkdirs() }
+private fun cacheRoot(context: PlatformContext): File = File(context.appFilesDir(), "offline_cache").apply { mkdirs() }
+private fun catalogFile(context: PlatformContext): File = File(cacheRoot(context), "catalog.json")
+private fun coversDir(context: PlatformContext): File = File(cacheRoot(context), "covers").apply { mkdirs() }
+private fun lyrDir(context: PlatformContext): File = File(cacheRoot(context), "lyr").apply { mkdirs() }
 
 private fun sha(text: String): String =
     MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(40)
@@ -44,7 +41,7 @@ private fun prune(dir: File, maxFiles: Int) {
 // Catálogo de histórias públicas
 // ---------------------------------------------------------------------------
 
-internal fun saveCatalogCache(context: Context, stories: List<RemoteStory>) {
+internal fun saveCatalogCache(context: PlatformContext, stories: List<RemoteStory>) {
     runCatching {
         val tmp = File(cacheRoot(context), "catalog.json.tmp")
         tmp.writeText(cacheJson.encodeToString(ListSerializer(RemoteStory.serializer()), stories))
@@ -55,7 +52,7 @@ internal fun saveCatalogCache(context: Context, stories: List<RemoteStory>) {
     }
 }
 
-internal fun loadCatalogCache(context: Context): List<RemoteStory>? {
+internal fun loadCatalogCache(context: PlatformContext): List<RemoteStory>? {
     val file = catalogFile(context)
     if (!file.isFile) return null
     return runCatching {
@@ -64,7 +61,7 @@ internal fun loadCatalogCache(context: Context): List<RemoteStory>? {
 }
 
 /** Busca o catálogo e atualiza o cache; sem rede, devolve a última versão salva (e liga [catalogOffline]). */
-internal suspend fun fetchPublicStoriesCached(context: Context, limit: Int = 40): List<RemoteStory> {
+internal suspend fun fetchPublicStoriesCached(context: PlatformContext, limit: Int = 40): List<RemoteStory> {
     return try {
         val all = fetchPublicStories(limit = Int.MAX_VALUE)
         saveCatalogCache(context, all)
@@ -87,18 +84,7 @@ internal suspend fun fetchPublicStoriesCached(context: Context, limit: Int = 40)
 // Capas
 // ---------------------------------------------------------------------------
 
-private val coverMemory = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
-}
-
-private fun decodeSampled(bytes: ByteArray, maxDimension: Int = 1024): Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    var sample = 1
-    while (bounds.outWidth / sample > maxDimension || bounds.outHeight / sample > maxDimension) sample *= 2
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-}
+private val coverMemory = LruMemoryCache<String, ImageBitmap>(24 * 1024 * 1024) { it.byteSize() }
 
 /** Baixa os bytes da capa. */
 private fun fetchCoverBytesFromUrl(url: String): ByteArray? = runCatching {
@@ -114,18 +100,18 @@ private fun fetchCoverBytesFromUrl(url: String): ByteArray? = runCatching {
  * [maxDimension] limita o tamanho decodificado (miniaturas da grade usam bem menos memória que a capa grande dos detalhes).
  */
 internal fun loadCoverBitmap(
-    context: Context,
+    context: PlatformContext,
     coverPath: String?,
     version: String? = null,
     maxDimension: Int = 1024
-): Bitmap? {
+): ImageBitmap? {
     val url = publicCoverUrl(coverPath) ?: return null
     val key = coverKey(coverPath, version)
     val memoryKey = "$key@$maxDimension"
     coverMemory.get(memoryKey)?.let { return it }
     val file = File(coversDir(context), key)
     if (file.isFile) {
-        runCatching { decodeSampled(file.readBytes(), maxDimension) }.getOrNull()?.let {
+        runCatching { decodeImageBytes(file.readBytes(), maxDimension) }.getOrNull()?.let {
             file.setLastModified(System.currentTimeMillis())
             coverMemory.put(memoryKey, it)
             return it
@@ -133,7 +119,7 @@ internal fun loadCoverBitmap(
         runCatching { file.delete() }
     }
     val bytes = fetchCoverBytesFromUrl(url) ?: return null
-    val bitmap = runCatching { decodeSampled(bytes, maxDimension) }.getOrNull() ?: return null
+    val bitmap = runCatching { decodeImageBytes(bytes, maxDimension) }.getOrNull() ?: return null
     runCatching {
         file.writeBytes(bytes)
         prune(coversDir(context), COVER_CACHE_MAX_FILES)
@@ -144,14 +130,20 @@ internal fun loadCoverBitmap(
 
 private const val COVER_CACHE_MAX_FILES = 800
 
+/** Capa já decodificada na memória, se houver (sem acessar disco/rede): evita o "piscar" ao recompor. */
+internal fun peekCoverBitmap(coverPath: String?, version: String? = null, maxDimension: Int = 1024): ImageBitmap? {
+    if (publicCoverUrl(coverPath) == null) return null
+    return coverMemory.get("${coverKey(coverPath, version)}@$maxDimension")
+}
+
 /** Garante que a capa esteja salva no disco (sem decodificar). Usado para pré-carregar o catálogo em segundo plano. */
-internal fun cacheCoverOnDisk(context: Context, remote: RemoteStory) {
+internal fun cacheCoverOnDisk(context: PlatformContext, remote: RemoteStory) {
     val url = publicCoverUrl(remote.coverPath) ?: return
     val file = File(coversDir(context), coverKey(remote.coverPath, remote.updatedAt))
     if (file.isFile && file.length() > 0) return
     val bytes = fetchCoverBytesFromUrl(url) ?: return
     // Só guarda se for imagem válida.
-    if (runCatching { decodeSampled(bytes, 64) }.getOrNull() == null) return
+    if (runCatching { decodeImageBytes(bytes, 64) }.getOrNull() == null) return
     runCatching { file.writeBytes(bytes) }
 }
 
@@ -159,7 +151,7 @@ internal fun cacheCoverOnDisk(context: Context, remote: RemoteStory) {
  * Apaga do disco capas e .lyr que não pertencem mais ao catálogo atual: histórias removidas do online
  * e versões antigas (capa trocada / história atualizada).
  */
-internal fun pruneCatalogCaches(context: Context, current: List<RemoteStory>) {
+internal fun pruneCatalogCaches(context: PlatformContext, current: List<RemoteStory>) {
     if (current.isEmpty()) return // lista vazia pode ser falha do servidor; não apaga nada
     runCatching {
         val coverKeys = current.filter { !it.coverPath.isNullOrBlank() }.map { coverKey(it.coverPath, it.updatedAt) }.toSet()
@@ -174,7 +166,7 @@ internal fun pruneCatalogCaches(context: Context, current: List<RemoteStory>) {
 // ---------------------------------------------------------------------------
 
 /** Baixa o .lyr da história; se essa versão (id + updatedAt) já foi baixada antes, reaproveita o arquivo salvo. */
-internal suspend fun downloadStoryBytesCached(context: Context, remote: RemoteStory): ByteArray {
+internal suspend fun downloadStoryBytesCached(context: PlatformContext, remote: RemoteStory): ByteArray {
     val path = remote.filePath ?: throw IllegalArgumentException("História sem arquivo.")
     val file = File(lyrDir(context), lyrKey(remote))
     if (file.isFile && file.length() > 0) {
@@ -192,10 +184,10 @@ internal suspend fun downloadStoryBytesCached(context: Context, remote: RemoteSt
 }
 
 /** Tamanho aproximado do cache offline, em bytes (para mostrar nas configurações). */
-internal fun offlineCacheSize(context: Context): Long =
+internal fun offlineCacheSize(context: PlatformContext): Long =
     cacheRoot(context).walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
-internal fun clearOfflineCache(context: Context) {
+internal fun clearOfflineCache(context: PlatformContext) {
     coverMemory.evictAll()
     cacheRoot(context).deleteRecursively()
 }

@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -15,8 +14,8 @@ internal const val STORY_STATS_KEY = "story_reading_stats"
 internal const val USER_PROFILE_KEY = "user_profile"
 internal const val FAVORITE_IDS_KEY = "favorite_story_ids"
 
-internal fun loadStoryStats(context: Context): Map<String, StoryStats> {
-    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+internal fun loadStoryStats(context: PlatformContext): Map<String, StoryStats> {
+    val raw = context.keyValueStore(PREFS_NAME)
         .getString(STORY_STATS_KEY, null) ?: return emptyMap()
     return runCatching {
         val root = JSONObject(raw)
@@ -46,7 +45,7 @@ internal fun loadStoryStats(context: Context): Map<String, StoryStats> {
     }.getOrDefault(emptyMap())
 }
 
-internal fun saveStoryStats(context: Context, stats: Map<String, StoryStats>) {
+internal fun saveStoryStats(context: PlatformContext, stats: Map<String, StoryStats>) {
     val root = JSONObject()
     stats.forEach { (storyId, value) ->
         fun toJson(counts: Map<String, Int>) = JSONObject().apply {
@@ -58,12 +57,12 @@ internal fun saveStoryStats(context: Context, stats: Map<String, StoryStats>) {
             .put("endingVisits", toJson(value.endingVisits))
             .put("completedReadings", value.completedReadings.coerceAtLeast(0)))
     }
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    context.keyValueStore(PREFS_NAME)
         .edit().putString(STORY_STATS_KEY, root.toString()).apply()
 }
 
-internal fun loadUserStories(context: Context): List<Story> {
-    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+internal fun loadUserStories(context: PlatformContext): List<Story> {
+    val raw = context.keyValueStore(PREFS_NAME)
         .getString(USER_STORIES_KEY, null) ?: return emptyList()
     return try {
         val array = JSONArray(raw)
@@ -179,8 +178,8 @@ internal fun loadUserStories(context: Context): List<Story> {
     } catch (_: Exception) { emptyList() }
 }
 
-internal fun loadUserProfile(context: Context): UserProfile {
-    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+internal fun loadUserProfile(context: PlatformContext): UserProfile {
+    val raw = context.keyValueStore(PREFS_NAME)
         .getString(USER_PROFILE_KEY, null) ?: return UserProfile()
     return runCatching {
         val json = JSONObject(raw)
@@ -199,7 +198,7 @@ internal fun loadUserProfile(context: Context): UserProfile {
     }.getOrDefault(UserProfile())
 }
 
-internal fun saveUserProfile(context: Context, profile: UserProfile) {
+internal fun saveUserProfile(context: PlatformContext, profile: UserProfile) {
     val json = JSONObject()
         .put("fullName", profile.fullName)
         .put("nickname", profile.nickname)
@@ -211,7 +210,7 @@ internal fun saveUserProfile(context: Context, profile: UserProfile) {
         .put("publicBio", profile.publicBio)
         .put("publicWritten", profile.publicWritten)
         .put("publicFavorites", profile.publicFavorites)
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    context.keyValueStore(PREFS_NAME)
         .edit().putString(USER_PROFILE_KEY, json.toString()).apply()
 }
 
@@ -220,8 +219,8 @@ internal const val APP_SETTINGS_KEY = "app_settings"
 
 internal const val READING_PROGRESS_KEY = "reading_progress_map"
 
-internal fun loadReadingProgressMap(context: Context): Map<String, ReadingProgress> {
-    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+internal fun loadReadingProgressMap(context: PlatformContext): Map<String, ReadingProgress> {
+    val raw = context.keyValueStore(PREFS_NAME)
         .getString(READING_PROGRESS_KEY, null) ?: return emptyMap()
     return runCatching {
         val json = JSONObject(raw)
@@ -233,7 +232,9 @@ internal fun loadReadingProgressMap(context: Context): Map<String, ReadingProgre
                     ReadingProgress(
                         chapterIndex = obj.optInt("chapterIndex", 0),
                         pageIndex = obj.optInt("pageIndex", 0),
-                        updatedAt = obj.optLong("updatedAt", 0L)
+                        updatedAt = obj.optLong("updatedAt", 0L),
+                        bodyOffset = obj.optInt("bodyOffset", -1),
+                        scrollFraction = obj.optDouble("scrollFraction", -1.0).toFloat()
                     )
                 )
             }
@@ -241,11 +242,18 @@ internal fun loadReadingProgressMap(context: Context): Map<String, ReadingProgre
     }.getOrDefault(emptyMap())
 }
 
-internal fun saveReadingProgress(context: Context, storyId: String, chapterIndex: Int, pageIndex: Int) {
+internal fun saveReadingProgress(
+    context: PlatformContext,
+    storyId: String,
+    chapterIndex: Int,
+    pageIndex: Int,
+    bodyOffset: Int = -1,
+    scrollFraction: Float = -1f
+) {
     if (storyId.isBlank()) return
-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val prefs = context.keyValueStore(PREFS_NAME)
     val map = loadReadingProgressMap(context).toMutableMap()
-    map[storyId] = ReadingProgress(chapterIndex, pageIndex, System.currentTimeMillis())
+    map[storyId] = ReadingProgress(chapterIndex, pageIndex, System.currentTimeMillis(), bodyOffset, scrollFraction)
     val json = JSONObject()
     map.forEach { (id, p) ->
         json.put(
@@ -254,6 +262,8 @@ internal fun saveReadingProgress(context: Context, storyId: String, chapterIndex
                 .put("chapterIndex", p.chapterIndex)
                 .put("pageIndex", p.pageIndex)
                 .put("updatedAt", p.updatedAt)
+                .put("bodyOffset", p.bodyOffset)
+                .put("scrollFraction", p.scrollFraction.toDouble())
         )
     }
     prefs.edit().putString(READING_PROGRESS_KEY, json.toString()).apply()
@@ -262,24 +272,24 @@ internal fun saveReadingProgress(context: Context, storyId: String, chapterIndex
 private const val READING_RESTART_BASELINE_KEY = "reading_restart_baseline"
 
 /** Contagem de finais (StoryStats.endCount) no momento em que a pessoa escolheu "Ler novamente"/"Começar leitura". */
-internal fun loadRestartBaseline(context: Context, storyId: String): Int {
-    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+internal fun loadRestartBaseline(context: PlatformContext, storyId: String): Int {
+    val raw = context.keyValueStore(PREFS_NAME)
         .getString(READING_RESTART_BASELINE_KEY, null) ?: return 0
     return runCatching { JSONObject(raw).optInt(storyId, 0) }.getOrDefault(0)
 }
 
-internal fun saveRestartBaseline(context: Context, storyId: String, endCount: Int) {
+internal fun saveRestartBaseline(context: PlatformContext, storyId: String, endCount: Int) {
     if (storyId.isBlank()) return
-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val prefs = context.keyValueStore(PREFS_NAME)
     val json = runCatching { JSONObject(prefs.getString(READING_RESTART_BASELINE_KEY, null) ?: "{}") }
         .getOrDefault(JSONObject())
     json.put(storyId, endCount)
     prefs.edit().putString(READING_RESTART_BASELINE_KEY, json.toString()).apply()
 }
 
-internal fun clearReadingProgress(context: Context, storyId: String) {
+internal fun clearReadingProgress(context: PlatformContext, storyId: String) {
     if (storyId.isBlank()) return
-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val prefs = context.keyValueStore(PREFS_NAME)
     val map = loadReadingProgressMap(context).toMutableMap()
     if (map.remove(storyId) != null) {
         val json = JSONObject()
@@ -296,8 +306,8 @@ internal fun clearReadingProgress(context: Context, storyId: String) {
     }
 }
 
-internal fun loadAppSettings(context: Context): AppSettings {
-    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+internal fun loadAppSettings(context: PlatformContext): AppSettings {
+    val raw = context.keyValueStore(PREFS_NAME)
         .getString(APP_SETTINGS_KEY, null) ?: return AppSettings()
     return runCatching {
         val json = JSONObject(raw)
@@ -336,7 +346,7 @@ internal fun loadAppSettings(context: Context): AppSettings {
     }.getOrDefault(AppSettings())
 }
 
-internal fun saveAppSettings(context: Context, settings: AppSettings) {
+internal fun saveAppSettings(context: PlatformContext, settings: AppSettings) {
     val json = JSONObject()
         .put("themeId", settings.themeId)
         .put("amoled", settings.amoled)
@@ -367,12 +377,12 @@ internal fun saveAppSettings(context: Context, settings: AppSettings) {
         .put("readerOrientation", settings.readerOrientation)
         .put("readerDualPage", settings.readerDualPage)
         .put("tvMode", settings.tvMode)
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    context.keyValueStore(PREFS_NAME)
         .edit().putString(APP_SETTINGS_KEY, json.toString()).apply()
 }
 
-internal fun loadFavoriteIds(context: Context): Set<String> {
-    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+internal fun loadFavoriteIds(context: PlatformContext): Set<String> {
+    val raw = context.keyValueStore(PREFS_NAME)
         .getString(FAVORITE_IDS_KEY, null) ?: return emptySet()
     return runCatching {
         val array = JSONArray(raw)
@@ -385,14 +395,14 @@ internal fun loadFavoriteIds(context: Context): Set<String> {
     }.getOrDefault(emptySet())
 }
 
-internal fun saveFavoriteIds(context: Context, ids: Set<String>) {
+internal fun saveFavoriteIds(context: PlatformContext, ids: Set<String>) {
     val array = JSONArray()
     ids.forEach { array.put(it) }
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    context.keyValueStore(PREFS_NAME)
         .edit().putString(FAVORITE_IDS_KEY, array.toString()).apply()
 }
 
-internal fun saveUserStories(context: Context, stories: List<Story>) {
+internal fun saveUserStories(context: PlatformContext, stories: List<Story>) {
     val array = JSONArray()
     stories.forEach { story ->
         val chapters = JSONArray()
@@ -450,6 +460,6 @@ internal fun saveUserStories(context: Context, stories: List<Story>) {
             .put("curiosities", story.curiosities)
             .put("id", story.id))
     }
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    context.keyValueStore(PREFS_NAME)
         .edit().putString(USER_STORIES_KEY, array.toString()).apply()
 }

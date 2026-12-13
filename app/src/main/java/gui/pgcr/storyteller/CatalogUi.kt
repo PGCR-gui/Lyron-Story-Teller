@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -61,7 +60,7 @@ internal fun OnlineExploreScreen(
     /** Ids online das histórias que a pessoa favoritou (cópia na biblioteca). */
     favoriteRemoteIds: Set<String> = emptySet()
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     var pulling by remember { mutableStateOf(false) }
     var pendingUnpublish by remember { mutableStateOf<RemoteStory?>(null) }
@@ -558,7 +557,7 @@ internal fun RemoteStoryDetailsScreen(
     onMessage: (String) -> Unit,
     onOpenComments: () -> Unit = {}
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     var synopsisExpanded by remember(remote.id) { mutableStateOf(false) }
     var confirmUnpublish by remember { mutableStateOf(false) }

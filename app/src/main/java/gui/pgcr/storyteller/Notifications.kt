@@ -1,21 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.app.PendingIntent
-import android.app.job.JobInfo
-import android.app.job.JobParameters
-import android.app.job.JobScheduler
-import android.app.job.JobService
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.media.AudioAttributes
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,22 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationChannelCompat
-import androidx.core.app.NotificationManagerCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private const val NOTIFY_PREFS = "lyron_notify"
@@ -62,7 +36,7 @@ private const val KEY_FOLLOWED = "followed_authors"       // ownerId -> nome
 private const val KEY_AUTHOR_BASELINE = "author_baseline"  // ownerId -> { storyId -> nº de capítulos }
 private const val KEY_FAV_NOTIFIED = "fav_notified"        // storyId remoto -> último nº de capítulos já avisado
 private const val KEY_MY_USER_ID = "my_user_id"
-private const val KEY_PERMISSION_ASKED = "permission_asked"
+internal const val KEY_PERMISSION_ASKED = "permission_asked"
 
 // O som de um canal de notificação não pode ser trocado depois de criado (regra do Android 8+).
 // Por isso os canais com o áudio do app ganharam ids novos (_v2) e os antigos são apagados.
@@ -70,12 +44,9 @@ internal const val CHANNEL_FAVORITES = "new_chapters_favorites_v2"
 internal const val CHANNEL_AUTHORS = "followed_authors_v2"
 internal const val CHANNEL_STORY_COMMENTS = "story_comments_v1"
 internal const val CHANNEL_COMMENT_REPLIES = "comment_replies_v1"
-private val OLD_CHANNEL_IDS = listOf("new_chapters_favorites", "followed_authors")
 
-private const val JOB_PERIODIC = 4101
-private const val JOB_NOW = 4102
 
-private fun notifyPrefs(context: Context) = context.getSharedPreferences(NOTIFY_PREFS, Context.MODE_PRIVATE)
+internal fun notificationsStore(context: PlatformContext) = context.keyValueStore(NOTIFY_PREFS)
 
 // ---------------------------------------------------------------------------
 // Autores seguidos (guardados no aparelho, como as favoritas)
@@ -83,14 +54,14 @@ private fun notifyPrefs(context: Context) = context.getSharedPreferences(NOTIFY_
 
 internal data class FollowedAuthor(val ownerId: String, val name: String)
 
-private fun readObject(context: Context, key: String): JSONObject =
-    runCatching { JSONObject(notifyPrefs(context).getString(key, null) ?: "{}") }.getOrDefault(JSONObject())
+private fun readObject(context: PlatformContext, key: String): JSONObject =
+    runCatching { JSONObject(notificationsStore(context).getString(key, null) ?: "{}") }.getOrDefault(JSONObject())
 
-private fun writeObject(context: Context, key: String, json: JSONObject) {
-    notifyPrefs(context).edit().putString(key, json.toString()).apply()
+private fun writeObject(context: PlatformContext, key: String, json: JSONObject) {
+    notificationsStore(context).edit().putString(key, json.toString()).apply()
 }
 
-internal fun loadFollowedAuthors(context: Context): List<FollowedAuthor> {
+internal fun loadFollowedAuthors(context: PlatformContext): List<FollowedAuthor> {
     val json = readObject(context, KEY_FOLLOWED)
     return json.keys().asSequence()
         .map { FollowedAuthor(it, json.optString(it, "Autor")) }
@@ -98,14 +69,14 @@ internal fun loadFollowedAuthors(context: Context): List<FollowedAuthor> {
         .toList()
 }
 
-internal fun isFollowingAuthor(context: Context, ownerId: String?): Boolean =
+internal fun isFollowingAuthor(context: PlatformContext, ownerId: String?): Boolean =
     !ownerId.isNullOrBlank() && readObject(context, KEY_FOLLOWED).has(ownerId)
 
 /**
  * Passa a seguir o autor. O "marco zero" (histórias e capítulos que ele já tem) é gravado na primeira
  * verificação, sem notificar; só o que aparecer depois avisa.
  */
-internal fun followAuthor(context: Context, ownerId: String, name: String) {
+internal fun followAuthor(context: PlatformContext, ownerId: String, name: String) {
     storeFollowLocally(context, ownerId, name)
     cancelPendingRemovals(context, authorId = ownerId)
     scheduleNewContentChecks(context)
@@ -114,72 +85,22 @@ internal fun followAuthor(context: Context, ownerId: String, name: String) {
 }
 
 /** Só grava no aparelho (usado também ao restaurar os seguidos vindos do servidor). */
-internal fun storeFollowLocally(context: Context, ownerId: String, name: String) {
+internal fun storeFollowLocally(context: PlatformContext, ownerId: String, name: String) {
     writeObject(context, KEY_FOLLOWED, readObject(context, KEY_FOLLOWED).put(ownerId, name.ifBlank { "Autor" }))
 }
 
-internal fun unfollowAuthor(context: Context, ownerId: String) {
+internal fun unfollowAuthor(context: PlatformContext, ownerId: String) {
     writeObject(context, KEY_FOLLOWED, readObject(context, KEY_FOLLOWED).apply { remove(ownerId) })
     writeObject(context, KEY_AUTHOR_BASELINE, readObject(context, KEY_AUTHOR_BASELINE).apply { remove(ownerId) })
     queueRemoteUnfollow(context, ownerId)
 }
 
 /** Guarda quem está logado, para não avisar a pessoa sobre as próprias publicações. */
-internal fun saveMyUserIdForNotifications(context: Context, userId: String?) {
-    notifyPrefs(context).edit().apply {
+internal fun saveMyUserIdForNotifications(context: PlatformContext, userId: String?) {
+    notificationsStore(context).edit().apply {
         if (userId.isNullOrBlank()) remove(KEY_MY_USER_ID) else putString(KEY_MY_USER_ID, userId)
     }.apply()
 }
-
-// ---------------------------------------------------------------------------
-// Canais e envio
-// ---------------------------------------------------------------------------
-
-/** Áudio das notificações do app: res/raw/lyron_notify.ogg */
-private fun notificationSoundUri(context: Context): Uri =
-    Uri.parse("android.resource://${context.packageName}/${R.raw.lyron_notify}")
-
-internal fun createNotificationChannels(context: Context) {
-    val manager = NotificationManagerCompat.from(context)
-    OLD_CHANNEL_IDS.forEach { runCatching { manager.deleteNotificationChannel(it) } }
-    val sound = notificationSoundUri(context)
-    val attributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
-    manager.createNotificationChannel(
-        NotificationChannelCompat.Builder(CHANNEL_FAVORITES, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-            .setName("Capítulos novos (favoritas)")
-            .setDescription("Avisa quando uma história favoritada recebe capítulos novos.")
-            .setSound(sound, attributes)
-            .build()
-    )
-    manager.createNotificationChannel(
-        NotificationChannelCompat.Builder(CHANNEL_AUTHORS, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-            .setName("Autores que você segue")
-            .setDescription("Avisa quando um autor seguido publica uma história ou um capítulo novo.")
-            .setSound(sound, attributes)
-            .build()
-    )
-    manager.createNotificationChannel(
-        NotificationChannelCompat.Builder(CHANNEL_STORY_COMMENTS, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-            .setName("Comentários nas suas histórias")
-            .setDescription("Avisa quando alguém comenta em uma história sua.")
-            .setSound(sound, attributes)
-            .build()
-    )
-    manager.createNotificationChannel(
-        NotificationChannelCompat.Builder(CHANNEL_COMMENT_REPLIES, NotificationManagerCompat.IMPORTANCE_DEFAULT)
-            .setName("Respostas aos seus comentários")
-            .setDescription("Avisa quando alguém responde a um comentário seu.")
-            .setSound(sound, attributes)
-            .build()
-    )
-}
-
-internal fun notificationsAllowed(context: Context): Boolean =
-    NotificationManagerCompat.from(context).areNotificationsEnabled()
-
 
 // ---------------------------------------------------------------------------
 // Destino do clique na notificação
@@ -192,62 +113,12 @@ internal data class NotificationTarget(
     val commentId: String? = null,
     val ownerId: String? = null
 ) {
-    fun writeTo(intent: Intent) {
-        intent.putExtra(EXTRA_NOTIF_KIND, kind)
-        storyId?.let { intent.putExtra(EXTRA_NOTIF_STORY, it) }
-        commentId?.let { intent.putExtra(EXTRA_NOTIF_COMMENT, it) }
-        ownerId?.let { intent.putExtra(EXTRA_NOTIF_OWNER, it) }
-    }
-
-    companion object {
-        fun from(intent: Intent?): NotificationTarget? {
-            val kind = intent?.getStringExtra(EXTRA_NOTIF_KIND) ?: return null
-            return NotificationTarget(
-                kind = kind,
-                storyId = intent.getStringExtra(EXTRA_NOTIF_STORY)?.takeIf { it.isNotBlank() },
-                commentId = intent.getStringExtra(EXTRA_NOTIF_COMMENT)?.takeIf { it.isNotBlank() },
-                ownerId = intent.getStringExtra(EXTRA_NOTIF_OWNER)?.takeIf { it.isNotBlank() }
-            )
-        }
-    }
+    // A conversão de/para Intent (Android) fica em NotificationsAndroid.kt.
+    companion object
 }
-
-private const val EXTRA_NOTIF_KIND = "notif_kind"
-private const val EXTRA_NOTIF_STORY = "notif_story_id"
-private const val EXTRA_NOTIF_COMMENT = "notif_comment_id"
-private const val EXTRA_NOTIF_OWNER = "notif_owner_id"
 
 /** Destino pendente (definido pela MainActivity; consumido pela tela principal quando ela está pronta). */
 internal val pendingNotificationTarget = mutableStateOf<NotificationTarget?>(null)
-
-@SuppressLint("MissingPermission")
-internal fun postNotification(
-    context: Context, channel: String, key: String, title: String, text: String,
-    target: NotificationTarget? = null
-): Boolean {
-    if (!notificationsAllowed(context)) return false
-    createNotificationChannels(context)
-    val openIntent = Intent(context, MainActivity::class.java)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-    target?.writeTo(openIntent)
-    val open = PendingIntent.getActivity(
-        context,
-        key.hashCode(),
-        openIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
-    val notification = NotificationCompat.Builder(context, channel)
-        .setSmallIcon(R.drawable.ic_stat_notify)
-        .setContentTitle(title)
-        .setContentText(text)
-        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-        .setContentIntent(open)
-        .setAutoCancel(true)
-        .setOnlyAlertOnce(true)
-        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-        .build()
-    return runCatching { NotificationManagerCompat.from(context).notify(key.hashCode(), notification) }.isSuccess
-}
 
 // ---------------------------------------------------------------------------
 // Verificação de novidades
@@ -261,7 +132,7 @@ private fun chaptersText(count: Int) = if (count == 1) "1 capítulo novo" else "
  *  - autores seguidos: avisa história nova ou capítulo novo em história que já existia no "marco zero".
  * Devolve quantas notificações foram enviadas.
  */
-internal suspend fun checkForNewContent(context: Context): Int {
+internal suspend fun checkForNewContent(context: PlatformContext): Int {
     val settings = loadAppSettings(context)
     val followed = if (settings.notifyFollowedAuthors) loadFollowedAuthors(context) else emptyList()
     val favoriteIds = if (settings.notifyFavorites) loadFavoriteIds(context) else emptySet()
@@ -270,7 +141,7 @@ internal suspend fun checkForNewContent(context: Context): Int {
     val remote = fetchPublicStories(limit = Int.MAX_VALUE)
     saveCatalogCache(context, remote)
     val remoteById = remote.filter { it.id != null }.associateBy { it.id!! }
-    val myId = notifyPrefs(context).getString(KEY_MY_USER_ID, null)
+    val myId = notificationsStore(context).getString(KEY_MY_USER_ID, null)
     var sent = 0
 
     // --- favoritas ---------------------------------------------------------
@@ -341,89 +212,6 @@ internal suspend fun checkForNewContent(context: Context): Int {
     return sent
 }
 
-/**
- * Verificação em segundo plano feita pelo JobScheduler do Android (sem bibliotecas extras).
- * Roda quando há internet; se falhar, o Android tenta de novo mais tarde.
- */
-class NewContentJobService : JobService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    override fun onStartJob(params: JobParameters): Boolean {
-        scope.launch {
-            val failed = try {
-                checkForNewContent(applicationContext)
-                false
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                true
-            }
-            jobFinished(params, failed) // failed = true -> reagenda com espera crescente
-        }
-        return true // trabalho continua em segundo plano
-    }
-
-    override fun onStopJob(params: JobParameters): Boolean {
-        scope.cancel()
-        return true // reagenda
-    }
-}
-
-private fun jobScheduler(context: Context): JobScheduler? =
-    context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
-
-private fun jobBuilder(context: Context, id: Int) =
-    JobInfo.Builder(id, ComponentName(context, NewContentJobService::class.java))
-        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-
-/** Agenda a verificação a cada hora (o Android pode agrupar/atrasar para poupar bateria). */
-internal fun scheduleNewContentChecks(context: Context) {
-    createNotificationChannels(context)
-    val scheduler = jobScheduler(context) ?: return
-    if (scheduler.getPendingJob(JOB_PERIODIC) != null) return // já agendado: não reinicia o relógio
-    val job = jobBuilder(context, JOB_PERIODIC)
-        .setPeriodic(60L * 60L * 1000L)
-        .setPersisted(true) // sobrevive a reinício do aparelho
-        .build()
-    runCatching { scheduler.schedule(job) }
-}
-
-/** Faz uma verificação agora (ao seguir um autor, pelo botão das configurações). */
-internal fun checkNewContentNow(context: Context) {
-    val scheduler = jobScheduler(context) ?: return
-    runCatching { scheduler.schedule(jobBuilder(context, JOB_NOW).build()) }
-}
-
-// ---------------------------------------------------------------------------
-// Permissão de notificação (Android 13+)
-// ---------------------------------------------------------------------------
-
-/**
- * Devolve uma função que pede a permissão POST_NOTIFICATIONS quando ela ainda falta.
- * Com force = false pergunta só uma vez (ao favoritar/seguir); com force = true sempre tenta
- * (botão das configurações).
- */
-@Composable
-internal fun rememberNotificationPermissionRequest(onResult: (Boolean) -> Unit = {}): (Boolean) -> Unit {
-    val context = LocalContext.current
-    val currentOnResult by rememberUpdatedState(onResult)
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        currentOnResult(granted)
-    }
-    return remember(context, launcher) {
-        val request: (Boolean) -> Unit = { force ->
-            if (Build.VERSION.SDK_INT >= 33 && !notificationsAllowed(context)) {
-                val prefs = notifyPrefs(context)
-                if (force || !prefs.getBoolean(KEY_PERMISSION_ASKED, false)) {
-                    prefs.edit().putBoolean(KEY_PERMISSION_ASKED, true).apply()
-                    launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-        }
-        request
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Tela: Configurações → Notificações
 // ---------------------------------------------------------------------------
@@ -433,7 +221,7 @@ internal fun SettingsNotificationsScreen(
     settings: AppSettings,
     onSettingsChange: (AppSettings) -> Unit
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     var allowed by remember { mutableStateOf(notificationsAllowed(context)) }
     var followed by remember { mutableStateOf(loadFollowedAuthors(context)) }
     var checkMessage by remember { mutableStateOf<String?>(null) }
@@ -469,17 +257,14 @@ internal fun SettingsNotificationsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                if (Build.VERSION.SDK_INT >= 33) requestPermission(true)
+                                if (requiresNotificationPermission()) requestPermission(true)
                                 else allowed = notificationsAllowed(context)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent)
                         ) { Text("Permitir") }
-                        OutlinedButton(onClick = {
-                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            runCatching { context.startActivity(intent) }
-                        }) { Text("Ajustes do sistema", color = Accent) }
+                        OutlinedButton(onClick = { openSystemNotificationSettings(context) }) {
+                            Text("Ajustes do sistema", color = Accent)
+                        }
                     }
                 }
             }

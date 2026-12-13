@@ -1,9 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -87,9 +82,9 @@ internal data class BackupManifest(
     val stories: List<BackupStoryInfo>
 )
 
-private fun dataPrefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-private fun notifyPrefs(context: Context) = context.getSharedPreferences("lyron_notify", Context.MODE_PRIVATE)
-private fun fontsFolder(context: Context) = File(context.filesDir, "fonts")
+private fun dataPrefs(context: PlatformContext) = context.keyValueStore(PREFS_NAME)
+private fun notifyPrefs(context: PlatformContext) = context.keyValueStore("lyron_notify")
+private fun fontsFolder(context: PlatformContext) = File(context.appFilesDir(), "fonts")
 
 private fun ZipOutputStream.putText(name: String, text: String) {
     putNextEntry(ZipEntry(name))
@@ -99,7 +94,7 @@ private fun ZipOutputStream.putText(name: String, text: String) {
 
 internal fun authoredStories(stories: List<Story>): List<Story> = stories.filter { it.editable }
 
-internal fun createBackup(context: Context, destination: OutputStream, stories: List<Story>, options: BackupOptions) {
+internal fun createBackup(context: PlatformContext, destination: OutputStream, stories: List<Story>, options: BackupOptions) {
     require(options.storyIds.isEmpty() || options.password.length >= LYR_MIN_PASSWORD_LENGTH) {
         "A senha das histórias precisa ter pelo menos $LYR_MIN_PASSWORD_LENGTH caracteres."
     }
@@ -138,19 +133,19 @@ internal fun createBackup(context: Context, destination: OutputStream, stories: 
     }
 }
 
-private fun saveAndRead(context: Context): String {
+private fun saveAndRead(context: PlatformContext): String {
     saveAppSettings(context, loadAppSettings(context))
     return dataPrefs(context).getString(APP_SETTINGS_KEY, "{}") ?: "{}"
 }
 
-private fun copyUriToCache(context: Context, uri: Uri): File {
-    val tmp = File(context.cacheDir, "restore_${System.currentTimeMillis()}.zip")
-    val input = context.contentResolver.openInputStream(uri) ?: throw IllegalArgumentException("Não foi possível abrir o arquivo.")
+private fun copyUriToCache(context: PlatformContext, uri: PlatformUri): File {
+    val tmp = File(context.appCacheDir(), "restore_${System.currentTimeMillis()}.zip")
+    val input = context.openInput(uri) ?: throw IllegalArgumentException("Não foi possível abrir o arquivo.")
     input.use { i -> tmp.outputStream().use { o -> copyBounded(i, o, 512L * 1024 * 1024) } }
     return tmp
 }
 
-internal fun readBackupManifest(context: Context, uri: Uri): Pair<File, BackupManifest> {
+internal fun readBackupManifest(context: PlatformContext, uri: PlatformUri): Pair<File, BackupManifest> {
     val file = copyUriToCache(context, uri)
     try {
         ZipFile(file).use { zip ->
@@ -182,16 +177,16 @@ internal data class RestoreChoice(
 )
 
 /** Restaura o que foi marcado. Devolve as histórias lidas (o chamador as mescla na biblioteca, trocando as de mesmo id). */
-internal fun restoreBackup(context: Context, zipFile: File, manifest: BackupManifest, choice: RestoreChoice): List<Story> {
+internal fun restoreBackup(context: PlatformContext, zipFile: File, manifest: BackupManifest, choice: RestoreChoice): List<Story> {
     val restored = ArrayList<Story>()
     ZipFile(zipFile).use { zip ->
         // Histórias primeiro: se a senha estiver errada, nada é alterado.
         manifest.stories.filter { it.id in choice.storyIds }.forEach { info ->
             val entry = zip.getEntry(info.file) ?: return@forEach
-            val tmp = File(context.cacheDir, "restore_story_${System.currentTimeMillis()}.lyr")
+            val tmp = File(context.appCacheDir(), "restore_story_${System.currentTimeMillis()}.lyr")
             try {
                 zip.getInputStream(entry).use { i -> tmp.outputStream().use { o -> copyBounded(i, o, MAX_LYR_FILE_BYTES.toLong()) } }
-                val story = importStoryFromLyr(context, Uri.fromFile(tmp), choice.password)
+                val story = importStoryFromLyr(context, platformUriFromFile(tmp), choice.password)
                 restored.add(story.copy(id = info.id.ifBlank { story.id }, remoteId = info.remoteId, remoteUpdatedAt = info.remoteUpdatedAt,
                     remoteOwnerId = info.remoteOwnerId, lastUpdated = info.lastUpdated.takeIf { it > 0 } ?: story.lastUpdated))
             } finally {
@@ -232,7 +227,7 @@ internal fun SettingsBackupScreen(
     onStoriesRestored: (List<Story>) -> Unit,
     onSettingsRestored: () -> Unit
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     val authored = remember(stories) { authoredStories(stories) }
     var optSettings by remember { mutableStateOf(true) }
@@ -250,14 +245,14 @@ internal fun SettingsBackupScreen(
     var pendingFile by remember { mutableStateOf<File?>(null) }
     var pendingManifest by remember { mutableStateOf<BackupManifest?>(null) }
 
-    val createLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val createLauncher = rememberSaveFilePicker("application/zip") { uri ->
+        if (uri == null) return@rememberSaveFilePicker
         val options = BackupOptions(optSettings, optProfile, optFavorites, optFollowed, optFonts, selectedStories.toSet(), password)
         scope.launch {
             busy = true
             message = try {
                 withContext(Dispatchers.IO) {
-                    val out = context.contentResolver.openOutputStream(uri) ?: throw IllegalStateException("O Android não abriu o destino escolhido.")
+                    val out = context.openOutput(uri) ?: throw IllegalStateException("O Android não abriu o destino escolhido.")
                     createBackup(context, out, stories, options)
                 }
                 "Backup criado com ${options.storyIds.size} história(s). Guarde a senha: sem ela as histórias não podem ser restauradas."
@@ -268,8 +263,8 @@ internal fun SettingsBackupScreen(
             }
         }
     }
-    val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val openLauncher = rememberOpenFilePicker { uri ->
+        if (uri == null) return@rememberOpenFilePicker
         scope.launch {
             busy = true
             try {

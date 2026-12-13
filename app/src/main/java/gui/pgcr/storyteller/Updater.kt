@@ -1,9 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
@@ -13,12 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -51,23 +45,23 @@ internal enum class UpdateChannel(val label: String) {
 private const val UPDATER_PREFS = "updater_prefs"
 
 /** Versão que a pessoa pediu para ignorar no aviso automático (tag da release). */
-internal fun loadIgnoredUpdateTag(context: Context): String? =
-    context.getSharedPreferences(UPDATER_PREFS, Context.MODE_PRIVATE).getString("ignored_tag", null)
+internal fun loadIgnoredUpdateTag(context: PlatformContext): String? =
+    context.keyValueStore(UPDATER_PREFS).getString("ignored_tag", null)
 
-internal fun saveIgnoredUpdateTag(context: Context, tag: String) {
-    context.getSharedPreferences(UPDATER_PREFS, Context.MODE_PRIVATE).edit().putString("ignored_tag", tag).apply()
+internal fun saveIgnoredUpdateTag(context: PlatformContext, tag: String) {
+    context.keyValueStore(UPDATER_PREFS).edit().putString("ignored_tag", tag).apply()
 }
 
 /** A checagem automática roda uma vez por abertura do app. */
 private var startupUpdateChecked = false
 
-internal fun loadUpdateChannel(context: Context): UpdateChannel {
-    val raw = context.getSharedPreferences(UPDATER_PREFS, Context.MODE_PRIVATE).getString("channel", null)
+internal fun loadUpdateChannel(context: PlatformContext): UpdateChannel {
+    val raw = context.keyValueStore(UPDATER_PREFS).getString("channel", null)
     return runCatching { UpdateChannel.valueOf(raw ?: "") }.getOrDefault(UpdateChannel.LATEST)
 }
 
-internal fun saveUpdateChannel(context: Context, channel: UpdateChannel) {
-    context.getSharedPreferences(UPDATER_PREFS, Context.MODE_PRIVATE).edit().putString("channel", channel.name).apply()
+internal fun saveUpdateChannel(context: PlatformContext, channel: UpdateChannel) {
+    context.keyValueStore(UPDATER_PREFS).edit().putString("channel", channel.name).apply()
 }
 
 internal data class AppRelease(
@@ -84,12 +78,6 @@ internal data class AppRelease(
     val sha256: String?
 )
 
-internal fun installedVersionName(context: Context): String =
-    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
-
-private fun installedUpdateTime(context: Context): Long =
-    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-
 private fun openGithub(path: String): HttpURLConnection {
     val conn = URL(path).openConnection() as HttpURLConnection
     conn.connectTimeout = 10_000
@@ -99,7 +87,7 @@ private fun openGithub(path: String): HttpURLConnection {
     return conn
 }
 
-/** Lista as releases publicadas (a mais nova primeiro) que tenham um APK anexado. Rascunhos ficam de fora. */
+/** Lista as releases publicadas (a mais nova primeiro) que tenham um instalador anexado (APK no Android, .msi/.exe no Windows). Rascunhos ficam de fora. */
 internal fun fetchReleases(): List<AppRelease> {
     val conn = openGithub("https://api.github.com/repos/$UPDATE_REPO_OWNER/$UPDATE_REPO_NAME/releases?per_page=30")
     try {
@@ -113,7 +101,7 @@ internal fun fetchReleases(): List<AppRelease> {
             if (item.optBoolean("draft", false)) continue
             val assets = item.optJSONArray("assets") ?: continue
             val apks = (0 until assets.length()).map { assets.getJSONObject(it) }
-                .filter { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                .filter { isInstallerAsset(it.optString("name")) }
             // Prefere um APK que não seja de debug.
             val asset = apks.firstOrNull { !it.optString("name").contains("debug", ignoreCase = true) }
                 ?: apks.firstOrNull() ?: continue
@@ -151,7 +139,7 @@ private fun versionNumbers(raw: String): List<Int>? =
  * Compara os números da versão (v0.10 > 0.09). Se forem iguais (ex.: dois pré-lançamentos da mesma versão),
  * considera nova a release publicada depois da última vez que o app foi instalado/atualizado.
  */
-internal fun isNewerThanInstalled(context: Context, release: AppRelease): Boolean {
+internal fun isNewerThanInstalled(context: PlatformContext, release: AppRelease): Boolean {
     val remote = versionNumbers(release.tag) ?: versionNumbers(release.name)
     val local = versionNumbers(installedVersionName(context))
     if (remote == null || local == null) return true // sem como comparar: deixa a pessoa decidir
@@ -165,22 +153,22 @@ internal fun isNewerThanInstalled(context: Context, release: AppRelease): Boolea
     return published > installedUpdateTime(context)
 }
 
-private fun updatesDir(context: Context): File = File(context.cacheDir, "updates").apply { mkdirs() }
+private fun updatesDir(context: PlatformContext): File = File(context.appCacheDir(), "updates").apply { mkdirs() }
 
-/** Baixa o APK para o cache do app, confere o SHA-256 (se o GitHub informou) e devolve o arquivo. */
-internal suspend fun downloadReleaseApk(
-    context: Context,
+/** Baixa o instalador da atualização para o cache do app, confere o SHA-256 (se o GitHub informou) e devolve o arquivo. */
+internal suspend fun downloadReleaseInstaller(
+    context: PlatformContext,
     release: AppRelease,
     onProgress: (percent: Int?) -> Unit
 ): File = withContext(Dispatchers.IO) {
     val dir = updatesDir(context)
-    dir.listFiles()?.forEach { runCatching { it.delete() } } // apaga APKs de tentativas anteriores
-    val target = File(dir, "update.apk")
+    dir.listFiles()?.forEach { runCatching { it.delete() } } // apaga downloads de tentativas anteriores
+    val target = File(dir, installerFileName())
     val conn = openGithub(release.apkUrl)
     conn.instanceFollowRedirects = true
     conn.setRequestProperty("Accept", "application/octet-stream")
     try {
-        if (conn.responseCode != 200) error("Falha ao baixar o APK (erro ${conn.responseCode}).")
+        if (conn.responseCode != 200) error("Falha ao baixar a atualização (erro ${conn.responseCode}).")
         val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.apkSize.takeIf { it > 0 }
         val digest = MessageDigest.getInstance("SHA-256")
         var done = 0L
@@ -221,28 +209,6 @@ internal suspend fun downloadReleaseApk(
 
 internal enum class InstallStart { STARTED, NEEDS_PERMISSION, FAILED }
 
-/** Abre o instalador do sistema com o APK. Se a permissão de "instalar apps desconhecidos" faltar, abre a tela dela. */
-internal fun installApk(context: Context, apk: File): InstallStart {
-    return try {
-        if (!context.packageManager.canRequestPackageInstalls()) {
-            context.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            return InstallStart.NEEDS_PERMISSION
-        }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        InstallStart.STARTED
-    } catch (_: Exception) {
-        InstallStart.FAILED
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Interface
 // ---------------------------------------------------------------------------
@@ -262,7 +228,7 @@ private fun formatSize(bytes: Long): String =
 
 @Composable
 internal fun UpdaterCard() {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     var channel by remember { mutableStateOf(loadUpdateChannel(context)) }
     var state by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
@@ -296,7 +262,7 @@ internal fun UpdaterCard() {
         hint = null
         scope.launch {
             state = try {
-                val apk = downloadReleaseApk(context, release) { p ->
+                val apk = downloadReleaseInstaller(context, release) { p ->
                     state = UpdateUiState.Downloading(release, p)
                 }
                 UpdateUiState.Ready(release, apk)
@@ -309,13 +275,13 @@ internal fun UpdaterCard() {
     }
 
     fun install(release: AppRelease, apk: File) {
-        when (installApk(context, apk)) {
+        when (installUpdate(context, apk)) {
             InstallStart.STARTED -> hint = null
             InstallStart.NEEDS_PERMISSION ->
                 hint = "Permita instalar apps desta fonte para o Lyron Story Teller e toque em Instalar de novo."
             InstallStart.FAILED -> {
                 hint = null
-                state = UpdateUiState.Failed("Não foi possível abrir o instalador. Baixe o APK pela página da release.")
+                state = UpdateUiState.Failed("Não foi possível abrir o instalador. Baixe o instalador pela página da release.")
             }
         }
     }
@@ -414,7 +380,7 @@ internal fun UpdaterCard() {
                 textDecoration = TextDecoration.Underline,
                 modifier = Modifier.clickable {
                     runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$UPDATE_REPO_URL/releases")))
+                        context.openUrl("$UPDATE_REPO_URL/releases")
                     }
                 }
             )
@@ -455,7 +421,7 @@ private fun ReleaseInfo(release: AppRelease) {
  */
 @Composable
 internal fun StartupUpdateCheck() {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     var release by remember { mutableStateOf<AppRelease?>(null) }
     var percent by remember { mutableStateOf<Int?>(null) }
@@ -515,10 +481,10 @@ internal fun StartupUpdateCheck() {
                 onClick = {
                     val apk = readyApk
                     if (apk != null) {
-                        when (installApk(context, apk)) {
+                        when (installUpdate(context, apk)) {
                             InstallStart.STARTED -> { hint = null; release = null }
                             InstallStart.NEEDS_PERMISSION -> hint = "Permita instalar apps desta fonte para o Lyron Story Teller e toque em Instalar de novo."
-                            InstallStart.FAILED -> hint = "Não foi possível abrir o instalador. Baixe o APK pela página da release."
+                            InstallStart.FAILED -> hint = "Não foi possível abrir o instalador. Baixe o instalador pela página da release."
                         }
                         return@TextButton
                     }
@@ -526,13 +492,13 @@ internal fun StartupUpdateCheck() {
                     hint = null
                     scope.launch {
                         try {
-                            val file = downloadReleaseApk(context, r) { p -> percent = p }
+                            val file = downloadReleaseInstaller(context, r) { p -> percent = p }
                             readyApk = file
                             downloading = false
-                            when (installApk(context, file)) {
+                            when (installUpdate(context, file)) {
                                 InstallStart.STARTED -> release = null
                                 InstallStart.NEEDS_PERMISSION -> hint = "Permita instalar apps desta fonte para o Lyron Story Teller e toque em Instalar de novo."
-                                InstallStart.FAILED -> hint = "Não foi possível abrir o instalador. Baixe o APK pela página da release."
+                                InstallStart.FAILED -> hint = "Não foi possível abrir o instalador. Baixe o instalador pela página da release."
                             }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e

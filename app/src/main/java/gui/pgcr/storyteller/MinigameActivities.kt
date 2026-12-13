@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import gui.pgcr.storyteller.ui.theme.MyComposeApplicationTheme
 
@@ -63,7 +62,7 @@ abstract class BaseMinigameActivity(private val game: Minigame) : ComponentActiv
 /** Fundo (parede de madeira no modo estante) + o jogo escolhido, com as palavras vindas das histórias da biblioteca. */
 @Composable
 internal fun MinigameHost(game: Minigame, onBack: () -> Unit) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val stories = remember { (loadUserStories(context) + sampleStories).distinctBy { it.id } }
     val backdrop = if (shelfViewState.value) {
         Modifier.paint(painterResource(R.drawable.shelf_back), contentScale = ContentScale.Crop)

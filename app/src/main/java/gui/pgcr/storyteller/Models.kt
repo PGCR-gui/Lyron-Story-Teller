@@ -255,7 +255,11 @@ internal fun StoryStats.endCount(): Int = endingVisits.values.sum() + completedR
 internal data class ReadingProgress(
     val chapterIndex: Int = 0,
     val pageIndex: Int = 0,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    /** Modo paginado: onde a página começa no texto do capítulo (não depende de fonte/tela); -1 = desconhecido. */
+    val bodyOffset: Int = -1,
+    /** Modo contínuo: posição da rolagem, de 0 a 1; -1 = desconhecida. */
+    val scrollFraction: Float = -1f
 )
 
 

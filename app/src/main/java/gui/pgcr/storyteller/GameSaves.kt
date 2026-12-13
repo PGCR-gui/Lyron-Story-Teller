@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,8 +40,8 @@ internal class CrosswordProgress(
     val hintsUsed: Int
 )
 
-internal fun saveCrossword(context: Context, progress: CrosswordProgress?) {
-    val edit = context.getSharedPreferences(CROSS_PREFS, Context.MODE_PRIVATE).edit()
+internal fun saveCrossword(context: PlatformContext, progress: CrosswordProgress?) {
+    val edit = context.keyValueStore(CROSS_PREFS).edit()
     if (progress == null) {
         edit.remove("current")
     } else {
@@ -76,8 +75,8 @@ internal fun saveCrossword(context: Context, progress: CrosswordProgress?) {
     edit.apply()
 }
 
-internal fun loadCrossword(context: Context): CrosswordProgress? {
-    val raw = context.getSharedPreferences(CROSS_PREFS, Context.MODE_PRIVATE).getString("current", null) ?: return null
+internal fun loadCrossword(context: PlatformContext): CrosswordProgress? {
+    val raw = context.keyValueStore(CROSS_PREFS).getString("current", null) ?: return null
     return runCatching { parseCrossword(raw) }.getOrNull()
 }
 
@@ -157,8 +156,8 @@ internal class WordSearchProgress(
     val seconds: Int
 )
 
-internal fun saveWordSearch(context: Context, progress: WordSearchProgress?) {
-    val edit = context.getSharedPreferences(SEARCH_PREFS, Context.MODE_PRIVATE).edit()
+internal fun saveWordSearch(context: PlatformContext, progress: WordSearchProgress?) {
+    val edit = context.keyValueStore(SEARCH_PREFS).edit()
     if (progress == null) {
         edit.remove("current")
     } else {
@@ -197,8 +196,8 @@ internal fun saveWordSearch(context: Context, progress: WordSearchProgress?) {
     edit.apply()
 }
 
-internal fun loadWordSearch(context: Context): WordSearchProgress? {
-    val raw = context.getSharedPreferences(SEARCH_PREFS, Context.MODE_PRIVATE).getString("current", null) ?: return null
+internal fun loadWordSearch(context: PlatformContext): WordSearchProgress? {
+    val raw = context.keyValueStore(SEARCH_PREFS).getString("current", null) ?: return null
     return runCatching { parseWordSearch(raw) }.getOrNull()
 }
 

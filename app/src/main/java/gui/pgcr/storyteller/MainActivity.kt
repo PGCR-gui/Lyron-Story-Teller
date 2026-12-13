@@ -1,17 +1,13 @@
 package gui.pgcr.storyteller
 
 import android.os.Bundle
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -33,7 +29,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -109,7 +104,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StoryVerseApp() {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val coroutineScope = rememberCoroutineScope()
     var currentScreen by remember { mutableStateOf(AppScreen.HOME) }
     // História cuja capa está "abrindo" por cima do leitor (animação de abrir o livro); null = sem animação.
@@ -289,10 +284,10 @@ fun StoryVerseApp() {
         coroutineScope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) { downloadStoryBytesCached(context, remote) }
-                val tmp = java.io.File(context.cacheDir, "online_${remote.id}.lyr")
+                val tmp = java.io.File(context.appCacheDir(), "online_${remote.id}.lyr")
                 tmp.writeBytes(bytes)
                 val importedRaw = withContext(Dispatchers.IO) {
-                    importStoryFromLyr(context, android.net.Uri.fromFile(tmp))
+                    importStoryFromLyr(context, platformUriFromFile(tmp))
                 }
                 // A cópia baixada vem como somente leitura e com o mesmo id da original. Se a pessoa já tem a
                 // versão editável (a história é dela), a cópia ganha um id novo para não substituí-la.
@@ -638,18 +633,16 @@ fun StoryVerseApp() {
     /** Decide se o arquivo escolhido no seletor é .epub ou .lyr e inicia a importação. */
     fun beginStoryFileImport(fileUri: Uri) {
         val name = displayNameOf(context, fileUri).lowercase()
-        val mime = runCatching { context.contentResolver.getType(fileUri) }.getOrNull().orEmpty().lowercase()
+        val mime = context.mimeTypeOf(fileUri).orEmpty().lowercase()
         when {
             name.endsWith(".epub") || mime == "application/epub+zip" -> startEpubImport(fileUri)
             else -> beginLyrImport(fileUri)
         }
     }
-    val importStoryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { fileUri ->
+    val importStoryLauncher = rememberOpenFilePicker { fileUri ->
         if (fileUri != null) beginStoryFileImport(fileUri)
     }
-    val exportStoryLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")
-    ) { destination ->
+    val exportStoryLauncher = rememberSaveFilePicker("application/octet-stream") { destination ->
         val pendingId = storyPendingExportId
         val exportEditable = storyPendingExportEditable
         val exportPassword = storyPendingExportPassword
@@ -663,7 +656,7 @@ fun StoryVerseApp() {
                     throw IllegalStateException("A senha do arquivo editável foi perdida. Exporte novamente.")
                 }
                 withContext(Dispatchers.IO) {
-                    val output = context.contentResolver.openOutputStream(destination)
+                    val output = context.openOutput(destination)
                         ?: throw IllegalStateException("O Android não abriu o destino escolhido.")
                     exportStoryToLyr(context, story, output, editable = exportEditable, password = exportPassword)
                 }
@@ -677,9 +670,7 @@ fun StoryVerseApp() {
         }
     }
     var storyPendingEpubExportId by rememberSaveable { mutableStateOf<String?>(null) }
-    val exportEpubLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/epub+zip")
-    ) { destination ->
+    val exportEpubLauncher = rememberSaveFilePicker("application/epub+zip") { destination ->
         val pendingId = storyPendingEpubExportId
         storyPendingEpubExportId = null
         val story = pendingId?.let { id -> (userStories + sampleStories).firstOrNull { it.id == id } }
@@ -687,7 +678,7 @@ fun StoryVerseApp() {
             transferBusy = true
             try {
                 withContext(Dispatchers.IO) {
-                    val output = context.contentResolver.openOutputStream(destination)
+                    val output = context.openOutput(destination)
                         ?: throw IllegalStateException("O Android não abriu o destino escolhido.")
                     output.use { exportStoryToEpub(context, story, it) }
                 }
@@ -705,6 +696,17 @@ fun StoryVerseApp() {
     var readerFullscreen by remember { mutableStateOf(false) }
     LaunchedEffect(currentScreen) { if (currentScreen != AppScreen.READER) readerFullscreen = false }
     var pendingReaderPageIndex by remember { mutableStateOf(0) }
+    // Posição salva para o "Continuar": ponto do texto (paginado) e rolagem (contínuo). -1 = não há.
+    var pendingReaderBodyOffset by remember { mutableStateOf(-1) }
+    var pendingReaderScroll by remember { mutableStateOf(-1f) }
+    // Ao sair do leitor, a posição pendente é descartada (não vale para a próxima abertura).
+    LaunchedEffect(currentScreen) {
+        if (currentScreen != AppScreen.READER) {
+            pendingReaderPageIndex = 0
+            pendingReaderBodyOffset = -1
+            pendingReaderScroll = -1f
+        }
+    }
     var editingStory by remember { mutableStateOf<Story?>(null) }
     var editingChapterIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -727,18 +729,9 @@ fun StoryVerseApp() {
         currentScreen = textEditorReturnScreen.takeIf { it != AppScreen.TEXT_EDITOR } ?: AppScreen.HOME
     }
     // Escolher um .txt para editar: pede também permissão de escrita para poder salvar no próprio arquivo.
-    val openTextLauncher = rememberLauncherForActivityResult(object : ActivityResultContracts.OpenDocument() {
-        override fun createIntent(context: Context, input: Array<String>): Intent =
-            super.createIntent(context, input).addFlags(
-                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-            )
-    }) { fileUri ->
+    val openTextLauncher = rememberOpenFilePicker(writable = true) { fileUri ->
         if (fileUri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    fileUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-            }
+            context.retainReadAccess(fileUri, write = true)
             openTextEditor(ExternalFileRequest(fileUri, displayNameOf(context, fileUri), ExternalFileKind.TXT))
         }
     }
@@ -825,7 +818,7 @@ fun StoryVerseApp() {
         currentScreen == AppScreen.LIBRARY ||
         currentScreen == AppScreen.PROFILE
 
-    BackHandler(enabled = !isMainScreen && currentScreen != AppScreen.TEXT_EDITOR) {
+    PlatformBackHandler(enabled = !isMainScreen && currentScreen != AppScreen.TEXT_EDITOR) {
         if (currentScreen == AppScreen.EDITOR && editingChapterIndex != null) {
             editingChapterIndex = null
         } else {
@@ -1356,6 +1349,8 @@ fun StoryVerseApp() {
                         val progress = loadReadingProgressMap(context)[selectedStory.id]
                         chapterIndex = (progress?.chapterIndex ?: 0).coerceIn(0, selectedStory.chapters.lastIndex.coerceAtLeast(0))
                         pendingReaderPageIndex = progress?.pageIndex ?: 0
+                        pendingReaderBodyOffset = progress?.bodyOffset ?: -1
+                        pendingReaderScroll = progress?.scrollFraction ?: -1f
                         bookOpenFlips = bookRiffleFlips(chapterIndex, pendingReaderPageIndex)
                         selectedStory.chapters.getOrNull(chapterIndex)?.let { ch ->
                             recordChapterVisit(selectedStory, ch, completed = false)
@@ -1458,8 +1453,8 @@ fun StoryVerseApp() {
                                     if (!coverUri.isNullOrBlank()) {
                                         runCatching {
                                             val coverBytes = withContext(Dispatchers.IO) {
-                                                val uri = Uri.parse(coverUri)
-                                                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                                val uri = parsePlatformUri(coverUri)
+                                                context.openInput(uri)?.use { it.readBytes() }
                                             }
                                             if (coverBytes != null && coverBytes.isNotEmpty()) {
                                                 coverPath = "$uid/$storyId.jpg"
@@ -1575,10 +1570,10 @@ fun StoryVerseApp() {
                         coroutineScope.launch {
                             try {
                                 val bytes = withContext(Dispatchers.IO) { downloadStoryBytes(remote.filePath) }
-                                val tmp = java.io.File(context.cacheDir, "online_${remote.id}.lyr")
+                                val tmp = java.io.File(context.appCacheDir(), "online_${remote.id}.lyr")
                                 tmp.writeBytes(bytes)
                                 val imported = withContext(Dispatchers.IO) {
-                                    importStoryFromLyr(context, android.net.Uri.fromFile(tmp))
+                                    importStoryFromLyr(context, platformUriFromFile(tmp))
                                 }.copy(
                                     remoteId = remote.id,
                                     remoteUpdatedAt = remote.updatedAt,
@@ -1655,6 +1650,8 @@ fun StoryVerseApp() {
                     story = selectedStory,
                     chapterIndex = chapterIndex,
                     initialPageIndex = pendingReaderPageIndex,
+                    initialBodyOffset = pendingReaderBodyOffset,
+                    initialScrollFraction = pendingReaderScroll,
                     openMenuTick = readerMenuTrigger,
                     fontSize = fontSize,
                     onFontSizeChange = { size ->

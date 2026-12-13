@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.lerp
@@ -311,7 +310,7 @@ internal val LyronFontVcr by lazy {
     FontFamily(Font(R.font.better_vcr))
 }
 
-internal fun resolveFontFamily(id: String, loadCustom: Boolean, context: Context? = null): FontFamily {
+internal fun resolveFontFamily(id: String, loadCustom: Boolean, context: PlatformContext? = null): FontFamily {
     if (id.startsWith("custom:") && context != null) {
         customFontFamily(context, id)?.let { return it }
         return FontFamily.Default

@@ -14,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,7 +52,7 @@ private val WS_PALETTE = listOf(
 
 @Composable
 internal fun WordSearchScreen(stories: List<Story>, onBack: () -> Unit) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     var index by remember { mutableStateOf<WordIndex?>(null) }
     var dictionary by remember { mutableStateOf<WordDictionary?>(null) }
@@ -186,7 +185,7 @@ private fun WordSearchPlay(
     onBack: () -> Unit,
     onNew: () -> Unit
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val shelf = shelfViewState.value
     val n = puzzle.size
     val placements = puzzle.placements

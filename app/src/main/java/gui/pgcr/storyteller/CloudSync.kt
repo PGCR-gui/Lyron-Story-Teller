@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.CoroutineScope
@@ -32,12 +31,12 @@ private const val KEY_PUSH_ACTIVE = "push_active"
 
 private val cloudScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+private fun prefs(context: PlatformContext) = context.keyValueStore(PREFS)
 
-private fun pendingSet(context: Context, key: String): MutableSet<String> =
+private fun pendingSet(context: PlatformContext, key: String): MutableSet<String> =
     prefs(context).getStringSet(key, emptySet())!!.toMutableSet()
 
-private fun savePending(context: Context, key: String, set: Set<String>) {
+private fun savePending(context: PlatformContext, key: String, set: Set<String>) {
     prefs(context).edit().putStringSet(key, set).apply()
 }
 
@@ -54,33 +53,33 @@ private data class FollowRow(
 )
 
 /** O push está registrado para esta conta? (usado na tela de notificações) */
-internal fun isPushActive(context: Context): Boolean = prefs(context).getBoolean(KEY_PUSH_ACTIVE, false)
+internal fun isPushActive(context: PlatformContext): Boolean = prefs(context).getBoolean(KEY_PUSH_ACTIVE, false)
 
 // ---------------------------------------------------------------------------
 // Pedidos feitos pela interface (não bloqueiam; falhas ficam na fila)
 // ---------------------------------------------------------------------------
 
 /** Chame depois de salvar as favoritas/seguidos no aparelho: envia o que mudou. */
-internal fun requestCloudSync(context: Context) {
+internal fun requestCloudSync(context: PlatformContext) {
     val app = context.applicationContext
     cloudScope.launch { runCatching { syncCloudSubscriptions(app) } }
 }
 
 /** A pessoa desfavoritou uma história publicada: agenda a remoção no servidor. */
-internal fun queueRemoteUnfavorite(context: Context, remoteStoryId: String?) {
+internal fun queueRemoteUnfavorite(context: PlatformContext, remoteStoryId: String?) {
     if (remoteStoryId.isNullOrBlank()) return
     savePending(context, KEY_PENDING_UNFAV, pendingSet(context, KEY_PENDING_UNFAV).apply { add(remoteStoryId) })
     requestCloudSync(context)
 }
 
 /** A pessoa deixou de seguir um autor: agenda a remoção no servidor. */
-internal fun queueRemoteUnfollow(context: Context, authorId: String) {
+internal fun queueRemoteUnfollow(context: PlatformContext, authorId: String) {
     savePending(context, KEY_PENDING_UNFOLLOW, pendingSet(context, KEY_PENDING_UNFOLLOW).apply { add(authorId) })
     requestCloudSync(context)
 }
 
 /** Seguiu de novo / favoritou de novo: cancela uma remoção que estava na fila. */
-internal fun cancelPendingRemovals(context: Context, remoteStoryId: String? = null, authorId: String? = null) {
+internal fun cancelPendingRemovals(context: PlatformContext, remoteStoryId: String? = null, authorId: String? = null) {
     if (!remoteStoryId.isNullOrBlank()) {
         savePending(context, KEY_PENDING_UNFAV, pendingSet(context, KEY_PENDING_UNFAV).apply { remove(remoteStoryId) })
     }
@@ -93,7 +92,7 @@ internal fun cancelPendingRemovals(context: Context, remoteStoryId: String? = nu
 // Sincronização
 // ---------------------------------------------------------------------------
 
-internal suspend fun syncCloudSubscriptions(context: Context) {
+internal suspend fun syncCloudSubscriptions(context: PlatformContext) {
     val uid = currentUserId() ?: return
 
     // 1) Remoções pendentes
@@ -168,12 +167,12 @@ internal suspend fun syncCloudSubscriptions(context: Context) {
 // ---------------------------------------------------------------------------
 
 /** Registra (ou atualiza) o token deste aparelho para a conta logada, com as preferências de aviso. */
-internal fun syncPushRegistration(context: Context) {
+internal fun syncPushRegistration(context: PlatformContext) {
     val app = context.applicationContext
     cloudScope.launch { runCatching { registerPushTokenNow(app) } }
 }
 
-private suspend fun registerPushTokenNow(context: Context) {
+private suspend fun registerPushTokenNow(context: PlatformContext) {
     if (currentUserId() == null) return
     val token = awaitFcmToken(context) ?: return
     val settings = loadAppSettings(context)
@@ -208,13 +207,13 @@ private suspend fun registerPushTokenNow(context: Context) {
 }
 
 /** Chamado pelo FirebaseMessagingService quando o Firebase troca o token. */
-internal fun onFcmTokenRefreshed(context: Context, token: String) {
+internal fun onFcmTokenRefreshed(context: PlatformContext, token: String) {
     prefs(context).edit().putString(KEY_FCM_TOKEN, token).apply()
     syncPushRegistration(context)
 }
 
 /** Antes de sair da conta: tira o token deste aparelho do servidor (senão o aparelho continuaria recebendo). */
-internal suspend fun unregisterPushToken(context: Context) {
+internal suspend fun unregisterPushToken(context: PlatformContext) {
     val token = prefs(context).getString(KEY_FCM_TOKEN, null)
     prefs(context).edit().putBoolean(KEY_PUSH_ACTIVE, false).apply()
     if (token.isNullOrBlank() || currentUserId() == null) return

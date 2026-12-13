@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -175,7 +174,7 @@ private const val REVEAL_TOTAL_MS = 1500L
 
 @Composable
 internal fun WordGameScreen(stories: List<Story>, onBack: () -> Unit) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     var index by remember { mutableStateOf<WordIndex?>(null) }
     var wordLength by remember { mutableStateOf(loadWordLength(context)) }
     var word by remember { mutableStateOf<GameWord?>(null) }

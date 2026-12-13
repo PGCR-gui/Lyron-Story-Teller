@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +72,7 @@ internal fun AppThemeMiniPreview(colors: AppThemeColors, modifier: Modifier = Mo
 
 @Composable
 private fun readerFontLabel(fontId: String): String {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     return remember(fontId) {
         READER_FONT_OPTIONS.firstOrNull { it.first == fontId }?.second
             ?: listCustomFonts(context).firstOrNull { it.id == fontId }?.label
@@ -83,7 +82,7 @@ private fun readerFontLabel(fontId: String): String {
 
 @Composable
 private fun rememberReaderFont(fontId: String): FontFamily {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     // Mesma regra do leitor: fontes embutidas e carregadas sempre ficam disponíveis.
     return remember(fontId) { resolveFontFamily(fontId, loadCustom = true, context = context) }
 }

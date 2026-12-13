@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,7 +46,7 @@ private val CROSS_LEVELS = listOf(
 
 @Composable
 internal fun CrosswordScreen(stories: List<Story>, onBack: () -> Unit) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     var index by remember { mutableStateOf<WordIndex?>(null) }
     var levelIndex by remember { mutableStateOf(1) }
@@ -160,7 +159,7 @@ internal fun CrosswordScreen(stories: List<Story>, onBack: () -> Unit) {
 
 @Composable
 private fun CrosswordPlay(puzzle: CrosswordPuzzle, initial: CrosswordProgress?, onBack: () -> Unit, onNew: () -> Unit) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val first = puzzle.ordered.first()
     val typed = remember(puzzle) { mutableStateMapOf<Int, Char>().also { m -> if (initial != null) m.putAll(initial.typed) } }
     var wrong by remember(puzzle) { mutableStateOf<Set<Int>>(initial?.wrong ?: emptySet()) }

@@ -136,3 +136,10 @@ troque cada `onOpen...` por `context.startActivity(Minigame.X.intent(context))`.
 # Versão para Windows: etapa 1
 
 Veja `PORTING_MAP.md` (mapa do acoplamento com o Android e plano) e `desktop/` (esqueleto do app de Windows, projeto Gradle separado). Nesta etapa também foram removidos 2.036 imports não usados em 31 arquivos (nenhuma mudança de comportamento).
+
+# Continuar leitura: página e rolagem
+
+- **Bug corrigido (modo paginado):** o leitor aplicava a página salva na paginação provisória (antes de medir a tela), com poucas páginas, e regravava o progresso por cima. Agora a página só é aplicada depois da paginação real, e nada é salvo antes disso.
+- **Posição por trecho do texto:** além do número da página, salva-se onde a página começa no texto (`bodyOffset`). Ao continuar, o leitor abre na página que contém esse ponto, mesmo que a fonte, a orientação ou a página dupla tenham mudado desde então.
+- **Modo contínuo:** salva a posição da rolagem (`scrollFraction`, de 0 a 1, com um pequeno atraso para não gravar a cada pixel) e volta para ela ao continuar.
+- Progressos salvos antes desta versão continuam funcionando (usam a página, como antes).

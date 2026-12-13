@@ -1,8 +1,6 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,9 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -51,16 +47,12 @@ internal object AssetIcons {
         return "icons/comments/${base}_${variant}.png"
     }
 
-    private val cache = HashMap<String, Bitmap>()
+    private val cache = HashMap<String, ImageBitmap>()
 
     /** Decodifica a 256 px (os PNGs têm 512) e guarda em memória: são poucos ícones e pequenos. */
-    fun load(context: Context, path: String): Bitmap? {
+    fun load(context: PlatformContext, path: String): ImageBitmap? {
         synchronized(cache) { cache[path]?.let { return it } }
-        val bitmap = runCatching {
-            context.applicationContext.assets.open(path).use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 })
-            }
-        }.getOrNull() ?: return null
+        val bitmap = runCatching { decodeImageStream({ context.openAsset(path) }, 256) }.getOrNull() ?: return null
         synchronized(cache) { cache[path] = bitmap }
         return bitmap
     }
@@ -74,11 +66,11 @@ internal fun AssetIcon(
     contentScale: ContentScale = ContentScale.Fit,
     colorFilter: ColorFilter? = null
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val bitmap = remember(path) { AssetIcons.load(context, path) }
     if (bitmap != null) {
         Image(
-            bitmap = bitmap.asImageBitmap(),
+            bitmap = bitmap,
             contentDescription = contentDescription,
             modifier = modifier,
             contentScale = contentScale,

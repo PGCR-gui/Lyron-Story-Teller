@@ -3,10 +3,6 @@
 package gui.pgcr.storyteller
 
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -235,12 +230,12 @@ internal fun TxtImportTargetDialog(
 
 @Composable
 internal fun TextFileEditorScreen(
-    uri: Uri,
+    uri: PlatformUri,
     fileName: String,
     onClose: () -> Unit,
     onImportToChapter: (fileName: String, text: String) -> Unit
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
 
@@ -302,9 +297,7 @@ internal fun TextFileEditorScreen(
         }
     }
 
-    val saveAsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
-    ) { destination ->
+    val saveAsLauncher = rememberSaveFilePicker("text/plain") { destination ->
         val file = loaded
         val shouldClose = closeAfterSave
         closeAfterSave = false
@@ -337,7 +330,7 @@ internal fun TextFileEditorScreen(
         if (dirty) askDiscard = true else onClose()
     }
 
-    BackHandler(enabled = true) { requestClose() }
+    PlatformBackHandler(enabled = true) { requestClose() }
 
     val headerColor = lerp(Background, Accent, 0.16f)
     val words = remember(text) { countWords(text) }

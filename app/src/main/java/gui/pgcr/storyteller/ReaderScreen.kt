@@ -1,5 +1,6 @@
 package gui.pgcr.storyteller
 
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -12,7 +13,6 @@ import androidx.compose.material3.Text // texto original: o leitor fica sem cont
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -41,7 +41,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -130,6 +129,9 @@ internal fun ReaderScreen(
     story: Story,
     chapterIndex: Int,
     initialPageIndex: Int,
+    /** Posição salva no texto (modo paginado) e na rolagem (modo contínuo); -1 = não há. */
+    initialBodyOffset: Int = -1,
+    initialScrollFraction: Float = -1f,
     openMenuTick: Int,
     fontSize: Float,
     onFontSizeChange: (Float) -> Unit,
@@ -164,7 +166,7 @@ internal fun ReaderScreen(
     excerptMarks: List<ExcerptMark> = emptyList(),
     onOpenExcerptComments: (start: Int, end: Int, text: String) -> Unit = { _, _, _ -> }
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val chapter = story.chapters[chapterIndex]
     val scrollState = rememberScrollState()
 
@@ -179,7 +181,7 @@ internal fun ReaderScreen(
     val onFullscreenChangeNow by rememberUpdatedState(onFullscreenChange)
     val toggleFullscreen: () -> Unit = { onFullscreenChangeNow(!fullscreenNow) }
     // Em tela cheia o voltar do sistema primeiro sai da tela cheia.
-    BackHandler(enabled = fullscreen) { onFullscreenChange(false) }
+    PlatformBackHandler(enabled = fullscreen) { onFullscreenChange(false) }
     val theme = readerThemeColors(readerThemeId).withTextColor(readerTextColor)
     val fontFamily = remember(readerFontFamily) { resolveFontFamily(readerFontFamily, loadCustom = true, context = context) }
     var showReaderMenu by remember { mutableStateOf(false) }
@@ -247,12 +249,22 @@ internal fun ReaderScreen(
     var pageIndex by remember(story.id, readerMode) {
         mutableStateOf(initialPageIndex.coerceAtLeast(0))
     }
+    // A página salva só vale depois da paginação REAL (com a tela medida). Antes disso as páginas são provisórias
+    // (poucas, sem posição) e aplicar a página ali zerava o progresso, que era regravado logo em seguida.
     var appliedInitial by remember(story.id) { mutableStateOf(false) }
-    LaunchedEffect(pages.size, initialPageIndex, story.id) {
-        if (!appliedInitial && pages.isNotEmpty()) {
-            pageIndex = initialPageIndex.coerceIn(0, pages.lastIndex.coerceAtLeast(0))
+    LaunchedEffect(pages, pageContainerSize, readerMode, initialPageIndex, initialBodyOffset, story.id) {
+        val measured = readerMode != "paginated" || (pageContainerSize.width > 0 && pageContainerSize.height > 0)
+        if (!appliedInitial && measured && pages.isNotEmpty()) {
+            val target = if (readerMode == "paginated" && initialBodyOffset >= 0) {
+                // Acha a página que contém o ponto do texto onde a pessoa parou (vale mesmo se a fonte/tela mudou).
+                pages.indexOfLast { it.blocks.isNotEmpty() && it.blocks.first().bodyStart <= initialBodyOffset }
+                    .coerceAtLeast(0)
+            } else {
+                initialPageIndex.coerceIn(0, pages.lastIndex.coerceAtLeast(0))
+            }
+            pageIndex = if (dualActive) target - target % 2 else target
             appliedInitial = true
-        } else if (pageIndex > pages.lastIndex) {
+        } else if (appliedInitial && pageIndex > pages.lastIndex) {
             pageIndex = pages.lastIndex.coerceAtLeast(0)
         }
     }
@@ -296,9 +308,35 @@ internal fun ReaderScreen(
     // Capítulo já terminado antes pode ser atravessado de novo sem reler tudo.
     val canProceed = atChapterEnd || chapter.id in finishedChapters
 
-    // Salva progresso sempre que capítulo/página mudam
-    LaunchedEffect(story.id, chapterIndex, pageIndex) {
-        saveReadingProgress(context, story.id, chapterIndex, pageIndex)
+    // Salva o progresso. Modo paginado: capítulo, página e o ponto do texto onde a página começa (só depois de
+    // aplicar a posição salva, para não sobrescrevê-la). Modo contínuo: capítulo e posição da rolagem.
+    LaunchedEffect(story.id, chapterIndex, pageIndex, pages, appliedInitial, readerMode) {
+        if (readerMode == "paginated" && appliedInitial) {
+            val offset = if (pageContainerSize.width > 0) pages.getOrNull(pageIndex)?.blocks?.firstOrNull()?.bodyStart ?: -1 else -1
+            saveReadingProgress(context, story.id, chapterIndex, pageIndex, bodyOffset = offset)
+        }
+    }
+    var scrollInitialDone by remember(story.id) { mutableStateOf(false) }
+    // Modo contínuo: volta para onde a rolagem estava, assim que o texto é medido.
+    LaunchedEffect(scrollState.maxValue, readerMode) {
+        if (readerMode != "paginated" && !scrollInitialDone && scrollState.maxValue > 0 && scrollState.maxValue != Int.MAX_VALUE) {
+            if (initialScrollFraction >= 0f) {
+                scrollState.scrollTo((initialScrollFraction.coerceIn(0f, 1f) * scrollState.maxValue).toInt())
+            }
+            scrollInitialDone = true
+        }
+    }
+    val scrollReady = readerMode == "paginated" || initialScrollFraction < 0f || scrollInitialDone
+    LaunchedEffect(story.id, chapterIndex, readerMode, scrollReady) {
+        if (readerMode == "paginated" || !scrollReady) return@LaunchedEffect
+        var first = true
+        snapshotFlow { scrollState.value to scrollState.maxValue }.collectLatest { (value, max) ->
+            // O primeiro registro (ao entrar no capítulo) é imediato; os de rolagem esperam o dedo parar.
+            if (!first) kotlinx.coroutines.delay(500)
+            first = false
+            val fraction = if (max > 0 && max != Int.MAX_VALUE) value.toFloat() / max else 0f
+            saveReadingProgress(context, story.id, chapterIndex, 0, scrollFraction = fraction.coerceIn(0f, 1f))
+        }
     }
 
     // Animação de troca de capítulo

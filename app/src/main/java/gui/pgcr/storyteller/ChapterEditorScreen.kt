@@ -1,9 +1,6 @@
 package gui.pgcr.storyteller
 
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.lerp
@@ -19,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,7 +54,7 @@ internal fun ChapterEditorScreen(
     var pendingImagePosition by remember(chapter.id) { mutableStateOf(chapter.body.length) }
     var pendingReplaceId by remember(chapter.id) { mutableStateOf<String?>(null) }
     var editedAt by remember(chapter.id) { mutableStateOf(lastUpdated) }
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val focusManager = LocalFocusManager.current
 
     // Toda alteração feita aqui atualiza a "última edição" mostrada sob o cabeçalho.
@@ -67,7 +63,7 @@ internal fun ChapterEditorScreen(
         onChapterChange(updated)
     }
 
-    val chapterImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val chapterImagePicker = rememberOpenFilePicker { uri ->
         val replaceId = pendingReplaceId
         pendingReplaceId = null
         if (uri != null) {
@@ -86,10 +82,18 @@ internal fun ChapterEditorScreen(
             }
         }
     }
-    val txtImportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    // Exportar: a pessoa escolhe onde salvar e o capítulo vira um arquivo .txt de verdade (não texto compartilhado).
+    val txtExportPicker = rememberSaveFilePicker("text/plain") { destination ->
+        if (destination == null) return@rememberSaveFilePicker
+        val saved = runCatching {
+            context.openOutput(destination, "wt")?.use { it.write(chapter.body.toByteArray(Charsets.UTF_8)) } != null
+        }.getOrDefault(false)
+        importError = if (saved) "" else "Não foi possível salvar o arquivo .txt."
+    }
+    val txtImportPicker = rememberOpenFilePicker { uri ->
+        if (uri == null) return@rememberOpenFilePicker
         runCatching {
-            context.contentResolver.openInputStream(uri)?.use { input ->
+            context.openInput(uri)?.use { input ->
                 val text = input.bufferedReader(Charsets.UTF_8).readText()
                 change(chapter.copy(body = text, spans = emptyList(), paragraphs = emptyList()))
                 importError = ""
@@ -192,12 +196,7 @@ internal fun ChapterEditorScreen(
                             enabled = chapter.body.isNotBlank(),
                             onClick = {
                                 showMenu = false
-                                val share = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, chapter.title.ifBlank { "Capítulo" })
-                                    putExtra(Intent.EXTRA_TEXT, chapter.body)
-                                }
-                                context.startActivity(Intent.createChooser(share, "Exportar capítulo como texto"))
+                                txtExportPicker.launch(textFileName(chapter.title))
                             }
                         )
                     }

@@ -1,7 +1,6 @@
 package gui.pgcr.storyteller
 
-import android.graphics.Bitmap
-import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,7 +23,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -43,18 +41,18 @@ internal sealed class CoverSource(val cacheKey: String) {
 private val DEFAULT_SPINE = Color(0xFFC49A5A)
 
 /** Cores já calculadas (rolar a estante recompõe as capas; sem cache cada uma seria decodificada de novo). */
-private val dominantCache = LruCache<String, Int>(400)
+private val dominantCache = LruMemoryCache<String, Int>(400)
 
 /**
  * Cor dominante da capa. Conta os pixels por "faixa" de cor (4 bits por canal) dando mais peso às cores vivas e
  * pouco peso a quase-branco e quase-preto (fundos e contornos), e devolve a média da faixa vencedora.
  */
-internal fun dominantColorOf(bitmap: Bitmap): Color {
+internal fun dominantColorOf(bitmap: ImageBitmap): Color {
     val w = bitmap.width
     val h = bitmap.height
     if (w <= 0 || h <= 0) return DEFAULT_SPINE
     val pixels = IntArray(w * h)
-    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+    bitmap.readPixels(pixels, 0, 0, w, h, 0, w)
     val weight = FloatArray(4096)
     val sumR = FloatArray(4096)
     val sumG = FloatArray(4096)
@@ -83,7 +81,7 @@ internal fun dominantColorOf(bitmap: Bitmap): Color {
 
 @Composable
 internal fun rememberDominantColor(source: CoverSource?): Color {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val key = source?.cacheKey
     val state: State<Color?> = produceState<Color?>(initialValue = key?.let { dominantCache.get(it) }?.let { Color(it) }, key) {
         if (source != null && value == null) {

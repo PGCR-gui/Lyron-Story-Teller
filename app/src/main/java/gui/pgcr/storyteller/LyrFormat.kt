@@ -1,7 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.content.Context
-import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -88,8 +86,8 @@ internal fun deriveLyrKey(salt: ByteArray, userPassword: String? = null): Secret
 }
 
 /** true se o .lyr é editável e protegido por senha; lança erro se não for um .lyr do app. */
-internal fun lyrRequiresPassword(context: Context, uri: Uri): Boolean {
-    val input = context.contentResolver.openInputStream(uri)
+internal fun lyrRequiresPassword(context: PlatformContext, uri: PlatformUri): Boolean {
+    val input = context.openInput(uri)
         ?: throw IllegalArgumentException("Não foi possível abrir o arquivo selecionado.")
     input.use { source ->
         val magic = readExactBytes(source, LYR_MAGIC.size)
@@ -102,7 +100,7 @@ internal fun lyrRequiresPassword(context: Context, uri: Uri): Boolean {
 }
 
 internal fun exportStoryToLyr(
-    context: Context,
+    context: PlatformContext,
     story: Story,
     destination: java.io.OutputStream,
     editable: Boolean = true,
@@ -201,7 +199,7 @@ internal fun exportStoryToLyr(
             zip.write(storyJsonBytes)
             zip.closeEntry()
             mediaEntries.forEach { (entryName, uriString) ->
-                val input = context.contentResolver.openInputStream(Uri.parse(uriString))
+                val input = context.openInput(parsePlatformUri(uriString))
                     ?: throw IllegalStateException("Não foi possível acessar uma das fotos desta história.")
                 zip.putNextEntry(ZipEntry(entryName))
                 val copied = input.use { copyBounded(it, zip, MAX_LYR_MEDIA_ENTRY_BYTES.toLong()) }
@@ -228,11 +226,11 @@ internal fun readExactBytes(input: InputStream, size: Int): ByteArray {
     return result
 }
 
-internal fun importStoryFromLyr(context: Context, uri: Uri, password: String? = null): Story {
-    val stagingDir = File(context.cacheDir, "lyr_import_${UUID.randomUUID()}").apply { mkdirs() }
+internal fun importStoryFromLyr(context: PlatformContext, uri: PlatformUri, password: String? = null): Story {
+    val stagingDir = File(context.appCacheDir(), "lyr_import_${UUID.randomUUID()}").apply { mkdirs() }
     val importedFiles = mutableListOf<File>()
     try {
-        val encryptedInput = context.contentResolver.openInputStream(uri)
+        val encryptedInput = context.openInput(uri)
             ?: throw IllegalArgumentException("Não foi possível abrir o arquivo selecionado.")
         val headerSize = LYR_MAGIC.size + 16 + 12
         val archiveFile = File(stagingDir, "payload.zip")
@@ -335,11 +333,11 @@ internal fun importStoryFromLyr(context: Context, uri: Uri, password: String? = 
             require(name.matches(Regex("media/[A-Za-z0-9._-]{1,120}"))) { "Referência de foto inválida no .lyr." }
             storedAssetUris[name]?.let { return it }
             val staged = mediaFiles[name] ?: throw IllegalArgumentException("Uma foto da história está ausente no arquivo .lyr.")
-            val directory = File(context.filesDir, "lyr_story_media").apply { mkdirs() }
+            val directory = File(context.appFilesDir(), "lyr_story_media").apply { mkdirs() }
             val permanent = File(directory, "${UUID.randomUUID()}.img")
             importedFiles.add(permanent)
             FileInputStream(staged).use { input -> FileOutputStream(permanent).use { input.copyTo(it) } }
-            return Uri.fromFile(permanent).toString().also { storedAssetUris[name] = it }
+            return platformUriFromFile(permanent).toString().also { storedAssetUris[name] = it }
         }
 
         val chapters = buildList {
@@ -457,14 +455,14 @@ internal fun importStoryFromLyr(context: Context, uri: Uri, password: String? = 
     }
 }
 
-internal fun cleanupLyrStoryMedia(context: Context, stories: List<Story>) {
-    val directory = File(context.filesDir, "lyr_story_media")
+internal fun cleanupLyrStoryMedia(context: PlatformContext, stories: List<Story>) {
+    val directory = File(context.appFilesDir(), "lyr_story_media")
     if (!directory.exists()) return
     val directoryPath = runCatching { directory.canonicalPath }.getOrNull() ?: return
     val referencedPaths = mutableSetOf<String>()
     fun retain(uriString: String?) {
         if (uriString == null) return
-        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return
+        val uri = runCatching { parsePlatformUri(uriString) }.getOrNull() ?: return
         if (uri.scheme != "file") return
         val path = uri.path ?: return
         val file = File(path)
@@ -481,8 +479,8 @@ internal fun cleanupLyrStoryMedia(context: Context, stories: List<Story>) {
     }
 }
 
-internal fun cleanupInterruptedLyrImports(context: Context) {
-    context.cacheDir.listFiles()
+internal fun cleanupInterruptedLyrImports(context: PlatformContext) {
+    context.appCacheDir().listFiles()
         ?.filter { it.isDirectory && it.name.startsWith("lyr_import_") }
         ?.forEach { it.deleteRecursively() }
 }
