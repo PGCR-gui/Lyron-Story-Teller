@@ -143,3 +143,8 @@ Veja `PORTING_MAP.md` (mapa do acoplamento com o Android e plano) e `desktop/` (
 - **Posição por trecho do texto:** além do número da página, salva-se onde a página começa no texto (`bodyOffset`). Ao continuar, o leitor abre na página que contém esse ponto, mesmo que a fonte, a orientação ou a página dupla tenham mudado desde então.
 - **Modo contínuo:** salva a posição da rolagem (`scrollFraction`, de 0 a 1, com um pequeno atraso para não gravar a cada pixel) e volta para ela ao continuar.
 - Progressos salvos antes desta versão continuam funcionando (usam a página, como antes).
+
+# Leitor: EPUBs com imagens
+
+- **Capítulo só de imagem** (a capa de um EPUB costuma virar o "Capítulo 1"): no modo paginado não aparece mais uma página em branco antes da imagem.
+- **Imagens no lugar:** no modo paginado, cada imagem agora fica na posição em que aparece no texto (texto antes, página da imagem, texto depois), em vez de todas irem para o fim do capítulo. O modo contínuo já fazia assim.

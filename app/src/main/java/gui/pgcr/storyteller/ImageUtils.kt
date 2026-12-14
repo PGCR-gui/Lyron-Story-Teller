@@ -1,7 +1,6 @@
 package gui.pgcr.storyteller
 
 import androidx.compose.ui.graphics.ImageBitmap
-import android.net.Uri
 import java.io.File
 import java.io.InputStream
 import androidx.compose.foundation.background

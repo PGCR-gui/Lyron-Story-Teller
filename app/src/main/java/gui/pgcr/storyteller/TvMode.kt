@@ -1,9 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.app.UiModeManager
-import android.content.Context
-import android.content.pm.PackageManager
-import android.content.res.Configuration
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.HoverInteraction
@@ -45,12 +41,6 @@ internal val TV_MODE_OPTIONS = listOf(TV_MODE_AUTO to "Automático", TV_MODE_ON 
 
 /** Ligado quando o app roda em modo TV (por dispositivo ou pela configuração). */
 internal val tvModeState = mutableStateOf(false)
-
-internal fun isTelevisionDevice(context: PlatformContext): Boolean {
-    val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-    if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
-    return context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-}
 
 internal fun resolveTvMode(context: PlatformContext, setting: String): Boolean = when (setting) {
     TV_MODE_ON -> true

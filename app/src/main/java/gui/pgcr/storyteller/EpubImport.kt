@@ -1,7 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.util.Base64
-import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -442,7 +440,7 @@ private fun imageBytesForReference(
         ) return null
         val payload = clean.substring(comma + 1)
         val bytes = if (metadata.contains(";base64", ignoreCase = true)) {
-            runCatching { Base64.decode(payload, Base64.DEFAULT) }.getOrNull() ?: return null
+            runCatching { java.util.Base64.getMimeDecoder().decode(payload) }.getOrNull() ?: return null
         } else {
             decodeDataUriPayload(payload) ?: return null
         }
@@ -556,7 +554,7 @@ private data class OpfData(
 )
 
 private fun parseContainerRootfile(xml: ByteArray): String? {
-    val parser = Xml.newPullParser()
+    val parser = newXmlPullParser()
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     parser.setInput(ByteArrayInputStream(xml), null)
     var event = parser.eventType
@@ -575,7 +573,7 @@ private fun parseContainerRootfile(xml: ByteArray): String? {
 }
 
 private fun parseOpf(xml: ByteArray): OpfData {
-    val parser = Xml.newPullParser()
+    val parser = newXmlPullParser()
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     parser.setInput(ByteArrayInputStream(xml), null)
 

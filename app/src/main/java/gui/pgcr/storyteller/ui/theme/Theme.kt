@@ -1,19 +1,15 @@
 package gui.pgcr.storyteller.ui.theme
 
+import gui.pgcr.storyteller.ApplySystemBars
 import gui.pgcr.storyteller.TvFocusIndication
 import gui.pgcr.storyteller.tvModeState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.CompositionLocalProvider
-import android.app.Activity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import gui.pgcr.storyteller.appThemeState
 
 /**
@@ -48,19 +44,8 @@ fun MyComposeApplicationTheme(content: @Composable () -> Unit) {
             surfaceTint = t.accent
         )
     }
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as Activity).window
-            window.statusBarColor = t.background.toArgb()
-            window.navigationBarColor = t.background.toArgb()
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !t.isDark
-                isAppearanceLightNavigationBars = !t.isDark
-            }
-            window.setBackgroundDrawableResource(android.R.color.transparent)
-        }
-    }
+    // Barras do sistema na cor do tema (no Android; no Windows não há o que fazer).
+    ApplySystemBars(background = t.background, darkTheme = t.isDark)
 
     MaterialTheme(colorScheme = colorScheme, typography = Typography) {
         // Modo TV: contorno de foco bem visível em todo item clicável (controle remoto/teclado) + realce do mouse.

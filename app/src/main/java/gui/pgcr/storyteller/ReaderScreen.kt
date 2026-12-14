@@ -208,32 +208,54 @@ internal fun ReaderScreen(
     val quoteVerticalPx = with(density) { (QUOTE_PAD_V_DP * 2).dp.toPx() }
     val gutterDp = if (commentsEnabled) readerGutterDp(pageMarginDp) else 0f
     val pages: List<ReaderPage> = remember(chapter.body, chapter.images, fontSize, readerMode, readerFontFamily, pageContainerSize, lineHeightMult, pageMarginDp, dualActive) {
-        val textPages = if (readerMode != "paginated") {
+        if (readerMode != "paginated") {
             listOf(ReaderPage(listOf(ReaderBlock(chapter.body, 0, false))))
-        } else if (pageContainerSize.width <= 0 || pageContainerSize.height <= 0) {
-            paginateTextFallback(chapter.body, charsPerPage = (420 * (18f / fontSize)).toInt().coerceIn(180, 750))
-                .map { ReaderPage(listOf(ReaderBlock(it, 0, false))) }
         } else {
+            val measured = pageContainerSize.width > 0 && pageContainerSize.height > 0
             // Em página dupla cada página ocupa metade da largura.
             val availableWidth = (pageContainerSize.width / pageStep - marginPx * 2f).toInt().coerceAtLeast(120)
             val availableHeight = (pageContainerSize.height - verticalPadPx).toInt().coerceAtLeast(120)
-            paginateReaderBlocks(
-                body = chapter.body,
-                textMeasurer = textMeasurer,
-                style = androidx.compose.ui.text.TextStyle(
-                    fontSize = fontSize.sp,
-                    lineHeight = (fontSize * lineHeightMult).sp,
-                    fontFamily = fontFamily
-                ),
-                maxWidthPx = availableWidth,
-                maxHeightPx = availableHeight,
-                quoteHorizontalPx = quoteHorizontalPx,
-                quoteVerticalPx = quoteVerticalPx
+            val pageTextStyle = androidx.compose.ui.text.TextStyle(
+                fontSize = fontSize.sp,
+                lineHeight = (fontSize * lineHeightMult).sp,
+                fontFamily = fontFamily
             )
+            // Pagina só o trecho [start, end) do corpo; as posições dos blocos continuam relativas ao capítulo inteiro.
+            fun paginateSlice(start: Int, end: Int): List<ReaderPage> {
+                val slice = chapter.body.substring(start, end)
+                if (slice.isBlank()) return emptyList()
+                val raw = if (!measured) {
+                    paginateTextFallback(slice, charsPerPage = (420 * (18f / fontSize)).toInt().coerceIn(180, 750))
+                        .map { ReaderPage(listOf(ReaderBlock(it, 0, false))) }
+                } else {
+                    paginateReaderBlocks(
+                        body = slice,
+                        textMeasurer = textMeasurer,
+                        style = pageTextStyle,
+                        maxWidthPx = availableWidth,
+                        maxHeightPx = availableHeight,
+                        quoteHorizontalPx = quoteHorizontalPx,
+                        quoteVerticalPx = quoteVerticalPx
+                    )
+                }
+                return if (start == 0) raw else raw.map { page ->
+                    page.copy(blocks = page.blocks.map { it.copy(bodyStart = it.bodyStart + start) })
+                }
+            }
+            // As imagens ficam no lugar onde aparecem no texto (cada uma na sua página), e não todas no fim.
+            // Um capítulo só de imagem (como a capa de um EPUB) não ganha página de texto em branco.
+            val result = ArrayList<ReaderPage>()
+            var cursor = 0
+            for (image in chapter.images.sortedBy { it.position }) {
+                val position = image.position.coerceIn(cursor, chapter.body.length)
+                result += paginateSlice(cursor, position)
+                result += ReaderPage(emptyList(), listOf(image))
+                cursor = position
+            }
+            result += paginateSlice(cursor, chapter.body.length)
+            if (result.isEmpty()) result += EMPTY_READER_PAGE
+            result
         }
-        if (readerMode == "paginated") {
-            textPages + chapter.images.sortedBy { it.position }.map { image -> ReaderPage(emptyList(), listOf(image)) }
-        } else textPages
     }
     // Trecho escolhido por toque longo (posição no corpo do capítulo) e o diálogo de escolha de tamanho.
     var pickerOffset by remember(chapter.id) { mutableStateOf<Int?>(null) }

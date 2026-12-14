@@ -17,8 +17,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -146,15 +144,8 @@ internal fun StoryEditorScreen(
         }
     }
     val latestPersist by rememberUpdatedState(newValue = { persistNow(silent = true) })
-    val lifecycleContext = LocalPlatformContext.current
-    DisposableEffect(lifecycleContext) {
-        val owner = lifecycleContext.findLifecycleOwner()
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && activeChapterIndex != null) latestPersist()
-        }
-        owner?.lifecycle?.addObserver(observer)
-        onDispose { owner?.lifecycle?.removeObserver(observer) }
-    }
+    // Salva o capítulo em edição quando o app vai para segundo plano ou fecha.
+    OnAppStopped { if (activeChapterIndex != null) latestPersist() }
 
     fun trySaveStory() {
         error = when {

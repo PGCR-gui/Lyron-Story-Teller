@@ -1,6 +1,5 @@
 package gui.pgcr.storyteller
 
-import android.graphics.Typeface
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -94,7 +93,7 @@ internal fun importCustomFont(context: PlatformContext, uri: PlatformUri): Resul
             }
         }
         if (!looksLikeFont(tmp)) throw IOException("O arquivo não parece ser uma fonte TrueType/OpenType válida.")
-        Typeface.createFromFile(tmp) // lança exceção se o Android não conseguir ler a fonte
+        verifyFontFileLoads(tmp) // lança exceção se o sistema não conseguir ler a fonte
         if (target.exists()) target.delete()
         if (!tmp.renameTo(target)) throw IOException("Não foi possível salvar a fonte.")
         customFamilyCache.clear()

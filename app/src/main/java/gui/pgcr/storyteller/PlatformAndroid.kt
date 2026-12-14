@@ -1,5 +1,20 @@
 package gui.pgcr.storyteller
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
+import org.xmlpull.v1.XmlPullParser
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.SideEffect
+import android.util.Xml
+import android.graphics.Typeface
+import android.content.res.Configuration
+import android.content.pm.PackageManager
+import android.app.UiModeManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.DisposableEffect
@@ -260,4 +275,54 @@ internal fun ApplyReaderOrientation(orientation: String) {
         activity?.requestedOrientation = readerOrientationRequested(orientation)
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
+}
+
+// --- Sistema: TV, barras da janela, ciclo de vida, XML e fontes ---
+
+/** O aparelho é uma TV (Android TV)? No Windows: sempre falso. */
+internal fun isTelevisionDevice(context: PlatformContext): Boolean {
+    val uiMode = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) return true
+    return context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+}
+
+/** Pinta a barra de status e a de navegação com a cor do tema. No Windows não faz nada. */
+@Composable
+internal fun ApplySystemBars(background: Color, darkTheme: Boolean) {
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            window.statusBarColor = background.toArgb()
+            window.navigationBarColor = background.toArgb()
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+            window.setBackgroundDrawableResource(android.R.color.transparent)
+        }
+    }
+}
+
+/** Chama [onStopped] quando o app vai para segundo plano (Android) ou a janela é fechada (Windows). */
+@Composable
+internal fun OnAppStopped(onStopped: () -> Unit) {
+    val context = LocalPlatformContext.current
+    val latest by rememberUpdatedState(onStopped)
+    DisposableEffect(context) {
+        val owner = context.findLifecycleOwner()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) latest()
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
+}
+
+/** Leitor de XML por eventos (usado no EPUB). No Windows: o mesmo contrato XmlPullParser, via kxml2. */
+internal fun newXmlPullParser(): XmlPullParser = Xml.newPullParser()
+
+/** Confere se o sistema consegue carregar a fonte; lança exceção se não conseguir. */
+internal fun verifyFontFileLoads(file: File) {
+    Typeface.createFromFile(file)
 }
