@@ -172,8 +172,8 @@ internal fun ReaderScreen(
 
     // Orientação escolhida (retrato por padrão) vale enquanto o leitor está aberto.
     ApplyReaderOrientation(readerOrientation)
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val (windowWidthDp, windowHeightDp) = rememberWindowSizeDp()
+    val isLandscape = windowWidthDp > windowHeightDp
     // Página dupla: só em paisagem e no modo paginado. Cada "virada" avança duas páginas.
     val dualActive = readerMode == "paginated" && readerDualPage && isLandscape
     val pageStep = if (dualActive) 2 else 1
@@ -467,7 +467,7 @@ internal fun ReaderScreen(
         if (dualActive) animateSpread(forward) else animatePageTurn(forward)
     }
     fun scrollReader(down: Boolean, fraction: Float) {
-        val step = with(density) { configuration.screenHeightDp.dp.toPx() } * fraction
+        val step = with(density) { windowHeightDp.dp.toPx() } * fraction
         coroutineScope.launch { scrollState.animateScrollBy(if (down) step else -step) }
     }
     fun handleReaderKey(event: KeyEvent): Boolean {
@@ -478,7 +478,7 @@ internal fun ReaderScreen(
         val backKey = key == Key.DirectionLeft || key == Key.PageUp
         return when {
             key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter -> {
-                if (event.nativeKeyEvent.repeatCount == 0) toggleFullscreen()
+                if (!isKeyRepeat(event)) toggleFullscreen()
                 true
             }
             paginated && forwardKey -> { turnPage(true); true }

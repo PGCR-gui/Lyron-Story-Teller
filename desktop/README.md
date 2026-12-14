@@ -1,21 +1,34 @@
-# Lyron para Windows (esqueleto)
+# Lyron para Windows
 
-Projeto Gradle separado do app Android. O app Android continua intacto e compilando normalmente (inclusive no Code On The Go).
+Projeto Gradle separado do app Android (que continua compilando sozinho, inclusive no Code On The Go).
+Ele compila o **mesmo código-fonte** de `../app/src/main/java`, sem copiar, e troca só o que é do Android:
+`src/main/kotlin/PlatformDesktop.kt` faz o papel dos arquivos `...Android.kt`.
 
-## Pré-requisitos (no PC)
-- JDK 17 ou superior
-- IntelliJ IDEA (Community serve) ou Gradle instalado
-- Para gerar instalador .msi/.exe: WiX Toolset instalado
+## O que instalar no PC
+- **JDK 21** (ou 17 a 23). Confira com `java -version`.
+- **Gradle** (zip de ~130 MB, bem mais leve que o IntelliJ): https://gradle.org/releases/ (pegue a versão mais recente), descompacte e coloque a pasta `bin` no PATH. Confira com `gradle -v`.
+- Qualquer editor de texto para ler os erros. O IntelliJ só é necessário se você quiser editar o código com sugestões.
+- Para gerar o instalador `.msi`/`.exe`: **WiX Toolset** (opcional; só para empacotar).
+
+A primeira compilação baixa as bibliotecas (Compose, Skia, Supabase, Ktor): alguns centenas de MB, uma vez só.
 
 ## Rodar
-Abra a pasta `desktop/` no IntelliJ e execute a tarefa `run`, ou, num terminal dentro de `desktop/`:
 
+    cd desktop
     gradle run
 
-## Gerar o instalador do Windows
+## Gerar o instalador
 
     gradle packageMsi
 
-## Notificações
-O push do Firebase fica só no Android. No Windows as notificações usam `Tray`/`TrayState.sendNotification`
-(veja `Main.kt`), que aparecem enquanto o app estiver aberto ou na bandeja do sistema.
+O instalador sai em `build/compose/binaries/main/msi/`.
+
+## Se algo não compilar
+Copie as linhas que começam com `e:` (erros) e mande de volta. É esperado que a primeira compilação aponte
+alguns erros, porque este código nunca foi compilado no desktop.
+
+## Onde ficam os dados
+`%APPDATA%\Lyron\files` (histórias, fontes, configurações em `prefs\*.json`) e `%LOCALAPPDATA%\Lyron\cache`.
+
+## Atualizador
+No Windows o app procura um arquivo **`.msi`** anexado à release do GitHub (o APK é só do Android).

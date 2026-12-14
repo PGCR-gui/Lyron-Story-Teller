@@ -146,7 +146,7 @@ internal fun commandFor(event: KeyEvent, table: List<EditorShortcut>): EditorCom
  */
 internal fun handleShortcut(event: KeyEvent, table: List<EditorShortcut>, handler: (EditorCommand) -> Boolean): Boolean {
     val command = commandFor(event, table) ?: return false
-    val repeated = event.nativeKeyEvent.repeatCount > 0
+    val repeated = isKeyRepeat(event)
     if (repeated && command != EditorCommand.UNDO && command != EditorCommand.REDO) return true
     return handler(command)
 }

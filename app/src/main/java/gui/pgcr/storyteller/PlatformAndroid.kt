@@ -1,5 +1,7 @@
 package gui.pgcr.storyteller
 
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import org.xmlpull.v1.XmlPullParser
@@ -326,3 +328,15 @@ internal fun newXmlPullParser(): XmlPullParser = Xml.newPullParser()
 internal fun verifyFontFileLoads(file: File) {
     Typeface.createFromFile(file)
 }
+
+// --- Janela e teclado ---
+
+/** Largura e altura da janela (ou tela), em dp. Muda ao girar a tela ou redimensionar a janela. */
+@Composable
+internal fun rememberWindowSizeDp(): Pair<Int, Int> {
+    val configuration = LocalConfiguration.current
+    return configuration.screenWidthDp to configuration.screenHeightDp
+}
+
+/** A tecla está sendo repetida por ficar segurada? */
+internal fun isKeyRepeat(event: KeyEvent): Boolean = event.nativeKeyEvent.repeatCount > 0
